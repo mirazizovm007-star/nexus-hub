@@ -1,0 +1,28 @@
+name: Загрузка новой версии
+on:
+  push:
+    branches: [main]
+    paths: ['project.zip']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Распаковать project.zip вместо прежних файлов
+        run: |
+          test -f project.zip || exit 0
+          unzip -q project.zip -d /tmp/new
+          cd /tmp/new/nexus-hub && test -f app/package.json && test -f installer/build.sh && cd -
+          rm -rf app installer modules ui-source project.zip /tmp/new/nexus-hub/.github
+          cp -r /tmp/new/nexus-hub/. .
+          V=$(node -p "require('./app/package.json').version")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "NEXUS HUB $V" && git push
+      - name: Запустить выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --ref main || true
