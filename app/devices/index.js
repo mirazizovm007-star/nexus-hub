@@ -1,0 +1,130 @@
+'use strict';
+// Общая очередь: у каждого устройства своя, чтобы команды не перемешивались.
+const { hexs, DevError, wait } = require('./common');
+const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset');
+function realIo(log) {
+  const HID = require('node-hid'); let serial = null;
+  const lib = () => (serial = serial || require('@serialport/bindings-cpp').autoDetect());
+  return {
+    log: (t, b) => log(t + (b ? ' ' + hexs(b) : '')),
+    list: () => HID.devicesAsync(),
+    open: async (path, quiet) => {
+      let h; try { h = await HID.HIDAsync.open(path, { nonExclusive: true }); } catch (e) { throw new DevError('busy', e.message); }
+      return {
+        write: async (b) => { if (!quiet) log('> ' + hexs(b)); return h.write([...b]); },
+        read: async (ms) => { const r = await h.read(ms); if (r && r.length && ms > 1 && !quiet) log('< ' + hexs(r)); return r && r.length ? Buffer.from(r) : null; },
+        setFeature: async (b) => { if (!quiet) log('F> ' + hexs(b)); return h.sendFeatureReport([...b]); },
+        getFeature: async (id, len) => { let r; try { r = await h.getFeatureReport(id, len); } catch (e) { r = await h.getFeatureReport(id, 65); } if (!quiet) log('F< ' + hexs(r)); return Buffer.from(r); },
+        close: () => h.close()
+      };
+    },
+    ports: async () => (await lib().list()).map((p) => ({ path: p.path, vendorId: parseInt(p.vendorId || '0', 16), productId: parseInt(p.productId || '0', 16) })),
+    openPort: async (path, quiet) => {
+      const p = await lib().open({ path, baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none', lock: true });
+      let buf = Buffer.alloc(0), wake = null, dead = false;
+      (async () => { const b = Buffer.alloc(256); try { while (!dead) { const { bytesRead } = await p.read(b, 0, 256); buf = Buffer.concat([buf, b.subarray(0, bytesRead)]); if (wake) wake(); } } catch { dead = true; if (wake) wake(); } })();
+      const settle = (ms) => new Promise((r) => { const t = setTimeout(() => { wake = null; r(); }, ms); wake = () => { clearTimeout(t); wake = null; r(); }; });
+      return {
+        write: async (b) => { if (!quiet) log('COM> ' + hexs(b)); buf = Buffer.alloc(0); await p.write(b); },
+        // Ответ занимает 64 байта, но короткий хвост после паузы тоже считается ответом.
+        read: async (ms) => { const end = Date.now() + ms; while (buf.length < 64 && Date.now() < end) { const had = buf.length; await settle(had ? 60 : end - Date.now()); if (had && buf.length === had) break; if (dead && !buf.length) break; } if (!buf.length) return null; const r = buf.subarray(0, 64); buf = buf.subarray(64); if (!quiet) log('COM< ' + hexs(r)); return Buffer.from(r); },
+        close: async () => { dead = true; try { await p.close(); } catch { /* уже закрыт */ } }
+      };
+    }
+  };
+}
+// Ритм музыки и цвета экрана: кадры считает отдельный процесс (live.js), здесь они уходят в клавиатуру.
+class Live {
+  constructor(dev) { this.dev = dev; this.want = null; this.text = ''; this.proc = null; this.h = null; this.path = ''; this.first = true; this.busy = false; this.sent = 0; this.falls = 0; }
+  start(opt) {
+    const text = JSON.stringify(opt); if (this.want && this.text === text) return; this.want = opt; this.text = text; this.first = true;
+    if (!this.proc) this.spawn(); else this.proc.postMessage(opt); this.dev.io.log('Живая подсветка: ' + opt.live);
+  }
+  spawn() {
+    const p = this.proc = this.dev.fork();
+    p.on('message', (m) => { if (this.proc !== p) return; if (m.log) this.dev.io.log('Живая подсветка: ' + m.log); if (m.frame) this.frame(Buffer.from(m.frame)); });
+    p.on('exit', () => { if (this.proc !== p) return; this.proc = null; this.dev.io.log('Живая подсветка остановилась'); if (this.want && this.falls++ < 3) setTimeout(() => { if (this.want && !this.proc) this.spawn(); }, 3000); });
+    p.postMessage(this.want);
+  }
+  async shut() { const h = this.h; this.h = null; if (h) await h.close().catch(() => {}); }
+  frame(f) {
+    const kb = this.dev.dev.kb, via = kb.via; if (this.busy || !this.want) return; if (!via) { this.first = true; return; }
+    if (Date.now() - this.sent < (via.productId === 0x8fff ? 95 : 60)) return; this.busy = true; this.sent = Date.now();
+    this.dev.run('kb', async () => {
+      if (!this.want || !kb.via) return;
+      try {
+        if (!this.h || this.path !== kb.via.path) { await this.shut(); this.path = kb.via.path; this.h = await this.dev.io.open(this.path, true); this.first = true; }
+        if (this.first) { await this.h.write(packet(9)); await wait(30); this.first = false; }
+        for (const p of chunks(0xf0, f, 6)) { await this.h.write(p); await wait(2); }
+        this.count = (this.count || 0) + 1; let lit = 0; for (let i = 0; i < 324; i += 3) if (Math.max(f[i], f[i + 1], f[i + 2]) > 40) lit++; this.lit = Math.max(this.lit || 0, lit);
+        if (Date.now() - (this.told || 0) > 20000) { this.dev.io.log(`Живая подсветка: кадров ${this.count}, ярких клавиш до ${this.lit}`); this.told = Date.now(); this.count = 0; this.lit = 0; }
+      } catch (e) { this.dev.io.log('Живая подсветка: ' + e.message); this.first = true; await this.shut(); }
+    }).finally(() => { this.busy = false; });
+  }
+  async stop() { if (!this.want) return; this.want = null; this.text = ''; this.falls = 0; const p = this.proc; this.proc = null; if (p) p.kill(); await this.shut(); }
+}
+// Чем подключено: rf = приёмник 2,4 ГГц, usb = кабель, bt = Bluetooth. cord = кабель вставлен, но связь идёт через приёмник.
+const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]] };
+const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i };
+const isBt = (d) => /00001812-0000|00001124-0000|bth(enum|le)/i.test(d.path || '');
+function ways(all, id) {
+  const [v, rf] = VID[id], o = { rf: false, usb: false, bt: false };
+  for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || d.vendorId === v) o.bt = true; } else if (d.vendorId === v) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
+  return o;
+}
+class Devices {
+  // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
+  constructor(io, emit) {
+    this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {};
+    this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io) };
+  }
+  run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
+  tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
+  async scan() { this.all = await this.io.list(); for (const id of Object.keys(this.dev)) this.poke(id); return this.all; }
+  poke(id) {
+    this.busy = this.busy || {}; this.again = this.again || {};
+    if (this.busy[id]) { this.again[id] = true; return; }
+    this.busy[id] = true; this.run(id, () => this.look(id)).catch(() => {}).finally(() => { this.busy[id] = false; if (this.again[id]) { this.again[id] = false; this.poke(id); } });
+  }
+  async look(id) {
+    const d = this.dev[id], here = d.match(this.all).length > 0, w = ways(this.all, id), side = w.usb ? 'usb' : w.bt ? 'bt' : '', key = JSON.stringify(w);
+    // Сменился способ связи: спрашиваем устройство сразу, не дожидаясь очередной проверки.
+    this.way = this.way || {}; if (this.way[id] !== key) { this.way[id] = key; this.next[id] = 0; }
+    if (!here) { this.synced[id] = false; this.next[id] = 0; return this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
+    const near = this.near && this.near() && Date.now() - ((this.asked || {})[id] || 0) > (id === 'ms' ? 19000 : 9000);
+    if (!near && Date.now() < (this.next[id] || 0)) return undefined;
+    let st; try { st = await d.status(this.all); } catch (e) { this.io.log(id + ' состояние: ' + e.message); st = { found: true, on: false, err: e.code || 'fail' }; }
+    const awake = st.awake; delete st.awake;
+    st.link = st.wire || (id === 'hs' && w.usb) ? 'usb' : st.on || !side ? 'rf' : side; if (st.link === 'rf' && w.usb) st.cord = true; if (!st.on && st.link !== 'rf') st.only = true;
+    if (st.on && d.read && !this.synced[id]) {
+      try { const set = await d.read(this.all); this.synced[id] = true; this.io.log(id + ' прочитано ' + JSON.stringify(set)); this.tell(id, { ...st, set }); } catch (e) { this.io.log(id + ' чтение: ' + e.message); if (!awake) st = { ...st, on: false, err: e.code || 'fail' }; }
+    }
+    if (st.on && this.hold[id]) { const h = this.hold[id]; delete this.hold[id]; for (const g of Object.keys(h)) { try { if (h[g].live && h[g].bright > 0) this.live.start(h[g]); else await d.write(this.all, g, h[g]); this.emit(id, { late: g }); } catch (e) { this.hold[id] = Object.assign({}, h, this.hold[id]); break; } } }
+    // Одного пропущенного ответа мало: переспрашиваем через 3 секунды и только потом убираем из списка.
+    this.alive = this.alive || {}; const lost = this.alive[id] && !st.on && !st.only && st.err !== 'busy'; this.alive[id] = !!st.on;
+    if (lost) { this.next[id] = 0; setTimeout(() => this.poke(id), 3000); return undefined; }
+    // Пока окно открыто, проверяем чаще: список должен быстро меняться.
+    this.next[id] = Date.now() + (st.on ? this.every || 60000 : id === 'ms' ? 15000 : 8000); this.asked = this.asked || {}; this.asked[id] = Date.now();
+    this.tell(id, st); return undefined;
+  }
+  // После неудачи клавиатура получит настройку сама, как только проснётся.
+  write(id, group, data) {
+    const d = this.dev[id]; if (!d) return Promise.resolve({ ok: false, err: 'none' });
+    return this.run(id, async () => {
+      try {
+        if (d.read && !this.synced[id]) { const set = await d.read(this.all); this.synced[id] = true; this.tell(id, { found: true, on: true, set }); return { ok: false, err: 'fresh' }; }
+        if (id === 'kb' && (group === 'light' || group === 'event')) {
+          if (data.live && data.bright > 0) { const s = await d.status(this.all); if (!s.found) throw new DevError('none'); if (!s.on) throw new DevError('sleep'); if (this.hold.kb) delete this.hold.kb.light; this.live.start(data); return { ok: true }; }
+          await this.live.stop();
+        }
+        await d.write(this.all, group, data); if (this.hold[id]) delete this.hold[id][group]; this.io.log(`${id}.${group} записано`); if (!(this.alive && this.alive[id])) { this.next[id] = 0; this.poke(id); } return { ok: true };
+      } catch (e) {
+        this.io.log(`${id}.${group} не записано: ${e.code || ''} ${e.message}`); this.next[id] = 0;
+        if (id === 'kb' && group !== 'event' && e.code === 'sleep') (this.hold[id] = this.hold[id] || {})[group] = data;
+        return { ok: false, err: e.code || 'fail' };
+      }
+    });
+  }
+  fresh(id) { this.synced[id] = false; this.next[id] = 0; if (this.all.length) this.poke(id); }
+}
+module.exports = { Devices, realIo, ways };

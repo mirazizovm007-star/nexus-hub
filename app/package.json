@@ -1,0 +1,18 @@
+{
+  "name": "nexus-hub",
+  "productName": "NEXUS HUB",
+  "version": "0.9.0",
+  "description": "Единая программа для мышей и клавиатур",
+  "main": "main.js",
+  "private": true,
+  "dependencies": {
+    "@serialport/bindings-cpp": "^13.0.1",
+    "koffi": "^3.5.1",
+    "node-hid": "3.5.0"
+  },
+  "news": {
+    "ru": "Установщик и обновление прямо из программы через интернет.",
+    "uzc": "Ўрнатиш файли ва дастурнинг ўзидан интернет орқали янгилаш.",
+    "en": "Installer and online updates from inside the app."
+  }
+}

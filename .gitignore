@@ -1,0 +1,5 @@
+installer/stage/
+installer/node_modules/
+installer/electron.zip
+installer/files.nsh
+out/

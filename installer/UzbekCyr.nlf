@@ -1,0 +1,190 @@
+﻿# Header, don't edit
+NLF v6
+# Language ID
+2115
+# Font and size - dash (-) means default
+-
+-
+# Codepage - dash (-) means ASCII code page
+1252
+# RTL - anything else than RTL means LTR
+-
+# Translation by Emil Garipov [emil.garipov@gmail.com]
+# ^Branding
+NEXUS HUB
+# ^SetupCaption
+$(^Name): ўрнатиш
+# ^UninstallCaption
+$(^Name): ўчириш
+# ^LicenseSubCaption
+: Лисензион келишув
+# ^ComponentsSubCaption
+: Ўрнатиш параметрлари 
+# ^DirSubCaption
+: Ўрнатиш папкаси
+# ^InstallingSubCaption
+: Файллар кўчирилмоқда
+# ^CompletedSubCaption
+: Тайёр
+# ^UnComponentsSubCaption
+: Ўчириш параметрлари
+# ^UnDirSubCaption
+: Ўчириш папкаси
+# ^ConfirmSubCaption
+: Тасдиқлаш
+# ^UninstallingSubCaption
+: Файлларни ўчириш
+# ^UnCompletedSubCaption
+: Тайёр
+# ^BackBtn
+< &Орқага
+# ^NextBtn
+&Олдинга >
+# ^AgreeBtn
+&Қабул қиламан
+# ^AcceptBtn
+Шартларни &қабул қиламан
+# ^DontAcceptBtn
+Шартларни қабул қил&майман
+# ^InstallBtn
+&Ўрнатиш
+# ^UninstallBtn
+Ў&чириш
+# ^CancelBtn
+Бекор қилиш
+# ^CloseBtn
+&Ёпиш
+# ^BrowseBtn
+&Танлаш...
+# ^ShowDetailsBtn
+&Батафсил
+# ^ClickNext
+Давом этиш учун «Олдинга» тугмасини босинг.
+# ^ClickInstall
+Бошлаш учун «Ўрнатиш» тугмасини босинг.
+# ^ClickUninstall
+Дастурни ўчириш учун «Ўчириш» тугмасини босинг.
+# ^Name
+Исм
+# ^Completed
+Тайёр
+# ^LicenseText
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз 'Қабул қиламан' тугмачасини босинг.
+# ^LicenseTextCB
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз байроқчани жойлаштиринг. $_CLICK
+# ^LicenseTextRB
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз қуйида таклиф этилганлардан биринчи вариантни танланг. $_CLICK
+# ^UnLicenseText
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз 'Қабул қиламан' тугмачасини босинг.
+# ^UnLicenseTextCB
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз байроқчани жойлаштиринг. $_CLICK
+# ^UnLicenseTextRB
+$(^NameDA)ни ўрнатишдан олдин лисензион келишув билан танишиб олинг. Келишув шартларини қабул қилсангиз қуйида таклиф этилганлардан биринчи вариантни танланг. $_CLICK
+# ^Custom
+Танлаш бўича
+# ^ComponentsText
+Ўрнатиш уcун дастур компонентларини танланг. $_CLICK
+# ^ComponentsSubText1
+Ўрнатиш жараёнини танланг:
+# ^ComponentsSubText2_NoInstTypes
+Ўрнатиш учун дастур компонентларини танланг:
+# ^ComponentsSubText2
+Ёки ўрнатиш учун қушимча компонентларини танланг:
+# ^UnComponentsText
+Ўчириш учун дастур компонентларини танланг. $_CLICK
+# ^UnComponentsSubText1
+Ўчириш жараёнини танланг:
+# ^UnComponentsSubText2_NoInstTypes
+Ўчириш учун дастур компонентларини танланг:
+# ^UnComponentsSubText2
+Ёки ўчириш учун қушимча компонентларини танланг:
+# ^DirText
+$(^NameDA) шу папкага ўрнатилади. Бошқа папка керак бўлса, «Танлаш» тугмасини босинг. $_CLICK
+# ^DirSubText
+Ўрнатиш папкаси
+# ^DirBrowseText
+$(^NameDA) учун папка:
+# ^UnDirText
+Дастур $(^NameDA)ни кўрсатилган папкадан ўчиради. Бошқа папкага ўрнатиш учун, 'Кўриш'тугмачасини босинг ва уни кўрсатиб беринг. $_CLICK
+# ^UnDirSubText
+""
+# ^UnDirBrowseText
+$(^NameDA)ни ўчириш учун папкани кўрсатинг:
+# ^SpaceAvailable
+"Дискда бўш жой: "
+# ^SpaceRequired
+"Керакли жой: "
+# ^UninstallingText
+$(^NameDA) компьютердан ўчирилади. $_CLICK
+# ^UninstallingSubText
+Ўчириладиган папка:
+# ^FileError
+Файлга ёзиб бўлмади:\r\n\t"$0"\r\nNEXUS HUB ишлаётган бўлса, уни ёпинг ва қайта уриниб кўринг.
+# ^FileError_NoIgnore
+Файлга ёзиб бўлмади:\r\n\t"$0"\r\nNEXUS HUB ишлаётган бўлса, уни ёпинг ва қайта уриниб кўринг.
+# ^CantWrite
+"Ёзиш учун имконият юқ: "
+# ^CopyFailed
+Копия қилганда хато бор
+# ^CopyTo
+"Кўчириш "
+# ^Registering
+"Рўйхатга олиш: "
+# ^Unregistering
+"Рўхатдан чиқиш: "
+# ^SymbolNotFound
+"Символни топиш имконияти юқ: "
+# ^CouldNotLoad
+"Загрузка қилиш имконияти юқ: "
+# ^CreateFolder
+"Папкани яратиш: "
+# ^CreateShortcut
+"Белгини яратиш: "
+# ^CreatedUninstaller
+"Ўчириш дастурини яратиш: "
+# ^Delete
+"Файлни ўчириш: "
+# ^DeleteOnReboot
+"Компютер қайта юклаш жараонида ўчириш: "
+# ^ErrorCreatingShortcut
+"Белгини яратиш жараёнида хато: " 
+# ^ErrorCreating
+"Яратиш хатоси: "
+# ^ErrorDecompressing
+Ма'лумотларни асилга қайтариш хатоси! Дистрибутив зиёнланган булиши мумкин.
+# ^ErrorRegistering
+Кутубхонани рўхатга олиш имконияти юқ (DLL)
+# ^ExecShell
+"Қопланғич командасини бажариш: " 
+# ^Exec
+"Бажариш: "
+# ^Extract
+"Ичидан олиш: "
+# ^ErrorWriting
+"Ичидан олиш: файл ёзиш хатоси "
+# ^InvalidOpcode
+Дистрибутив зиёнланган: рухсатланманган код
+# ^NoOLE
+"Қуйдагиларга OLE юқ: " 
+# ^OutputFolder
+"Папкани ўрнатиш: "
+# ^RemoveFolder
+"Папкани ўчириш: "
+# ^RenameOnReboot
+"Компютер қайта юкланиш жараёнида исмни қаита қуйиш: "
+# ^Rename
+"Исмни қайта қуйиш: "
+# ^Skipped
+"Ўтказиб юбориш: "
+# ^CopyDetails
+Буфер обменага ма'лумотларни копия қилиш
+# ^LogInstall
+Ўрнатиш хисоботини чиқориш
+# byte
+байт
+# kilo
+ К
+# mega
+ М
+# giga
+ Г
