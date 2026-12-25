@@ -8,6 +8,7 @@ function realIo(log) {
   return {
     log: (t, b) => log(t + (b ? ' ' + hexs(b) : '')),
     list: () => HID.devicesAsync(),
+    air: require('./bt').make(log),
     sign: look && (() => { const s = look(); if (s !== mark) { mark = s; known = null; } return s; }),
     open: async (path, quiet) => {
       let h; try { h = await HID.HIDAsync.open(path, { nonExclusive: true }); } catch (e) { throw new DevError('busy', e.message); }
@@ -72,6 +73,8 @@ const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x00
 const OWN = { hs: (d) => d.productId === 0x11cb || d.productId === 0x11ca, a9: (d) => d.productId === 0x10c9 || (d.productId !== 0x11cb && d.productId !== 0x11ca && /a9|dragonfly/i.test(d.product || '')) };
 const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i };
 const isBt = (d) => /00001812-0000|00001124-0000|bth(enum|le)/i.test(d.path || '');
+// Кто из наших на связи по Bluetooth. Имена и номера сняты с настоящих устройств.
+const AIR = { kb: (d) => /\bx98\b/i.test(d.name) || (d.vid === 0x1a2c && d.pid === 0xa034), ms: (d) => /^x1(-bt\d?)?$|shark ?x1\b/i.test(d.name.trim()), fc: (d) => /furycube|^a1 bt/i.test(d.name) || (d.vid === 0x32c2 && d.pid === 0x26), hs: (d) => /\bn9 ?pro/i.test(d.name), a9: (d) => /\ba9 ?se\b/i.test(d.name) || (d.vid === 0x373b && d.pid === 0x1135) };
 function ways(all, id) {
   const [v, rf] = VID[id], o = { rf: false, usb: false, bt: false };
   for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || (d.vendorId === v && !OWN[id])) o.bt = true; } else if (d.vendorId === v && (!OWN[id] || OWN[id](d))) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
@@ -80,7 +83,7 @@ function ways(all, id) {
 class Devices {
   // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
   constructor(io, emit) {
-    this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0;
+    this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0; this.air = {}; this.airAt = 0;
     this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io) }; this.dev.a9.every = () => this.every || 60000;
   }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
@@ -92,10 +95,20 @@ class Devices {
       let s = null; if (this.io.sign) try { s = this.io.sign(); } catch { this.io.sign = null; }
       const now = Date.now(), moved = s !== null && this.mark !== null && s !== this.mark; if (s !== null) this.mark = s;
       if (moved) this.rush = now + 10000;
+      if (moved || now - this.airAt > (now < this.rush ? 1400 : this.near && this.near() ? 3000 : 15000)) this.listen();
       // Windows показывает разделы устройства по очереди, поэтому после изменения ищем ещё несколько раз.
       if (moved || now - this.scanAt > (now < this.rush ? 1400 : s === null ? 3000 : 30000)) await this.scan(); else for (const id of Object.keys(this.dev)) if (this.due(id)) this.poke(id);
     } finally { this.ticking = false; }
   }
+  // Bluetooth: список и заряд берём у Windows, самих устройств не касаемся.
+  listen() {
+    if (!this.io.air) return; this.airAt = Date.now(); let list; try { list = this.io.air(); } catch (e) { this.io.log('Bluetooth: ' + e.message); this.io.air = null; list = []; }
+    for (const id of Object.keys(this.dev)) {
+      const d = list.find((x) => x.on && AIR[id](x)), was = this.air[id], now = d ? { bat: d.bat } : null; if (JSON.stringify(was || null) === JSON.stringify(now)) continue;
+      this.air[id] = now; if (!this.all.length) continue; if (this.dev[id].match(this.all).length) { this.next[id] = 0; this.poke(id); } else this.gone(id, ways(this.all, id));
+    }
+  }
+  overAir(id, w) { const x = { found: true, on: true, only: true, link: 'bt', chg: false }; if (typeof this.air[id].bat === 'number') x.bat = this.air[id].bat; if (w.usb) x.cord = true; return x; }
   // Как часто спрашивать. Приёмники наушников, Furycube и A9 SE отвечают сами, без расхода батареи устройства.
   // X1 и X98 отвечают по радио: часто спрашиваем, только пока окно открыто и вы за компьютером.
   gap(id) {
@@ -107,10 +120,10 @@ class Devices {
     return here ? (id === 'ms' ? 4000 : 3000) : open ? (id === 'ms' ? 19000 : 9000) : this.every || 60000;
   }
   due(id) { return this.dev[id].match(this.all).length > 0 && (this.next[id] === 0 || Date.now() - (this.asked[id] || 0) >= this.gap(id)); }
-  wake() { this.rush = Date.now() + 10000; this.scanAt = 0; for (const id of Object.keys(this.dev)) this.next[id] = 0; }
-  gone(id, w) { if (this.dev[id].reset) this.dev[id].reset(); const side = w.usb ? 'usb' : w.bt ? 'bt' : ''; this.synced[id] = false; this.alive[id] = false; this.next[id] = 0; this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
+  wake() { this.rush = Date.now() + 10000; this.scanAt = 0; this.airAt = 0; for (const id of Object.keys(this.dev)) this.next[id] = 0; }
+  gone(id, w) { if (this.dev[id].reset) this.dev[id].reset(); const side = w.usb ? 'usb' : w.bt ? 'bt' : ''; this.synced[id] = false; this.alive[id] = false; this.next[id] = 0; this.tell(id, this.air[id] ? this.overAir(id, w) : side ? { found: true, on: false, only: true, link: side } : { found: false }); }
   async scan() {
-    this.scanAt = Date.now(); this.all = await this.io.list();
+    this.scanAt = Date.now(); this.all = await this.io.list(); if (!this.airAt) this.listen();
     // Вынутое устройство убираем сразу, не дожидаясь очереди обмена.
     for (const id of Object.keys(this.dev)) if (this.dev[id].match(this.all).length) this.poke(id); else { const w = ways(this.all, id); this.way[id] = JSON.stringify(w); this.gone(id, w); }
     return this.all;
@@ -131,6 +144,8 @@ class Devices {
     st.link = st.wire || (id === 'hs' && w.usb) ? 'usb' : st.on || !side ? 'rf' : side; if (st.link === 'rf' && w.usb) st.cord = true; if (!st.on && st.link !== 'rf') st.only = true;
     // Пока шёл вопрос, устройство вынули: ответ уже не нужен.
     if (!d.match(this.all).length) return undefined;
+    // Приёмник молчит, а Windows видит устройство по Bluetooth: показываем связь и заряд, настройки по нему недоступны.
+    if (!st.on && this.air[id]) { this.alive[id] = false; this.synced[id] = false; this.asked[id] = Date.now(); return this.tell(id, this.overAir(id, w)); }
     // Сначала показываем устройство в списке, а настройки читаем следом.
     if (st.on && !this.alive[id]) this.tell(id, st);
     if (st.on && d.read && !this.synced[id]) {
@@ -148,6 +163,8 @@ class Devices {
     const d = this.dev[id]; if (!d) return Promise.resolve({ ok: false, err: 'none' });
     return this.run(id, async () => {
       try {
+        // Устройство на Bluetooth: настройки по нему не записать, поэтому ничего и не отправляем.
+        if (this.air[id] && !this.alive[id]) { const t = d.match(this.all).length ? await d.status(this.all).catch(() => null) : null; if (!t || !t.on) return { ok: false, err: 'bt' }; }
         if (d.read && !this.synced[id]) { const set = await d.read(this.all); this.synced[id] = true; this.tell(id, { found: true, on: true, set }); return { ok: false, err: 'fresh' }; }
         if (id === 'kb' && (group === 'light' || group === 'event')) {
           if (data.live && data.bright > 0) { const s = await d.status(this.all); if (!s.found) throw new DevError('none'); if (!s.on) throw new DevError('sleep'); if (this.hold.kb) delete this.hold.kb.light; this.live.start(data); return { ok: true }; }

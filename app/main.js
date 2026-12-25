@@ -38,6 +38,16 @@ const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'
 const list = () => { try { return fs.readdirSync(copies).filter((f) => f.endsWith('.json') && COPY.test(f.slice(0, -5))).map((f) => f.slice(0, -5)).sort((a, b) => b.split(' ').slice(1).join(' ').localeCompare(a.split(' ').slice(1).join(' '))).map((name) => ({ name })); } catch { return []; } };
 const saveCopy = (kind, data) => { writeJson(path.join(copies, `${kind} ${stamp()}.json`), data); return list(); };
 
+// Обновление из программы не меняет сам .exe, поэтому ярлыки и список программ Windows берут значок из отдельного файла.
+function fixIcons() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const ico = path.join(__dirname, 'icon.ico'), exe = process.execPath.toLowerCase(), menuDir = path.join(app.getPath('appData'), 'Microsoft'), name = 'NEXUS HUB.lnk';
+  for (const f of [path.join(app.getPath('desktop'), name), path.join(menuDir, 'Windows', 'Start Menu', 'Programs', name), path.join(menuDir, 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar', name)]) {
+    try { if (!fs.existsSync(f)) continue; const l = shell.readShortcutLink(f); if (l.target.toLowerCase() === exe && (l.icon || '').toLowerCase() !== ico.toLowerCase()) log('Значок ярлыка ' + (shell.writeShortcutLink(f, 'update', { target: l.target, icon: ico, iconIndex: 0 }) ? 'обновлён' : 'не обновлён') + ': ' + path.basename(path.dirname(f))); } catch (e) { log('Ярлык: ' + e.message); }
+  }
+  const { execFile } = require('child_process'), key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NEXUS HUB', hide = { windowsHide: true };
+  execFile('reg', ['query', key, '/v', 'InstallLocation'], hide, (e, out) => { if (!e && String(out).toLowerCase().includes(path.dirname(exe))) execFile('reg', ['add', key, '/v', 'DisplayIcon', '/t', 'REG_SZ', '/d', ico, '/f'], hide, () => execFile('reg', ['add', key, '/v', 'DisplayVersion', '/t', 'REG_SZ', '/d', version, '/f'], hide, () => {})); });
+}
 // Обновление: берётся из выпусков на GitHub, из папки «Обновления» или из выбранного файла. Ставится только по кнопке.
 const REPO = 'https://github.com/mirazizovm007-star/nexus-hub/releases/', FEED = (!app.isPackaged && process.env.NEXUS_FEED) || REPO, STAMP = /^[0-9a-f]{64}$/;
 let upNow = null, upBusy = false, upTold = '';
@@ -188,11 +198,11 @@ else {
     const saved = readJson(settingsFile); state = good(saved) ? saved : {};
     ipcMain.handle('load', () => (good(state) ? state : null));
     ipcMain.on('save', (_e, data, info) => saveState(data, info)); ipcMain.handle('evActive', () => evActive);
-    ipcMain.on('ready', (e) => { if (!win || e.sender !== win.webContents) return; stopBack(); memory('с окном'); push({ copies: list(), ...env }); for (const id of Object.keys(links)) win.webContents.send('device', id, links[id]); for (const id of ['ms', 'fc', 'hs']) devices.fresh(id); findDevices(); });
+    ipcMain.on('ready', (e) => { if (!win || e.sender !== win.webContents) return; stopBack(); memory('с окном'); push({ copies: list(), ...env }); for (const id of Object.keys(links)) win.webContents.send('device', id, links[id]); for (const id of ['ms', 'fc', 'hs', 'a9']) devices.fresh(id); findDevices(); });
     ipcMain.on('win', (_e, w) => { if (!win) return; if (w === 'min') win.minimize(); else if (w === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (w === 'close') win.close(); });
     ipcMain.on('notify', (_e, t, b) => note(t, b));
     ipcMain.handle('upCheck', upCheck); ipcMain.handle('upInstall', upInstall);
-    setTimeout(() => update.clean(appDir), 5000); setTimeout(() => upAuto(true), (!app.isPackaged && Number(process.env.NEXUS_UPWAIT)) || 15e3); setInterval(() => upAuto(false), 3600e3); update.tidy(upDir, version);
+    setTimeout(() => update.clean(appDir), 5000); setTimeout(fixIcons, 3000); setTimeout(() => upAuto(true), (!app.isPackaged && Number(process.env.NEXUS_UPWAIT)) || 15e3); setInterval(() => upAuto(false), 3600e3); update.tidy(upDir, version);
     // Установленная копия: номер версии в списке программ Windows.
     if (process.platform === 'win32' && fs.existsSync(path.join(exeDir, 'Uninstall.exe'))) execFile('reg', ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NEXUS HUB', '/v', 'DisplayVersion', '/d', version, '/f'], { windowsHide: true }, () => {});
     ipcMain.handle('copySave', (_e, data) => (good(data) ? saveCopy('Копия', data) : list()));

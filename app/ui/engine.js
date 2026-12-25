@@ -10,9 +10,9 @@ window.NexEngine = async function NexEngine(App, hub, view) {
   if (view.draw) c.state.dev = 'home';
   delete c.state.pop; if (c.state.netUp) { if (!c.state.netUp[0]) c.state.upEvery = 4; delete c.state.netUp; } if (hub.upCheck) { c.up = (what) => { c.setState({ up: Object.assign({}, c.state.up, { busy: true, err: '' }) }); return hub[what](true).then((u) => { c.setState({ up: Object.assign({ checked: true }, u, { pct: null }) }); return u; }); }; setTimeout(() => { if (!dead) hub.upCheck(false).then((u) => { const was = c.state.ver; c.setState({ up: u, ver: u.now }); if (was && was !== u.now) c.say(tr('Программа обновлена') + ': ' + u.now); }); }, 1500); }
   if (c.state.lang === 'uz') c.state.lang = 'uzc';
-  const SKIP = ['up', 'pop', 'fk', 'xs', 'copies', 'toast', 'idle', 'locked', 'sysLight', 'evTest', 'flash', 'link', 'st', 'rec', 'dev', 'mtab', 'ktab', 'xtab', 'ftab', 'htab', 'atab'];
+  const SKIP = ['up', 'pop', 'fk', 'ak', 'xs', 'copies', 'toast', 'idle', 'locked', 'sysLight', 'evTest', 'flash', 'link', 'st', 'rec', 'dev', 'mtab', 'ktab', 'xtab', 'ftab', 'htab', 'atab'];
   const W = { ru: ['Открыть', 'Выход', 'Программа работает здесь, возле часов.'], uz: ['Ochish', 'Chiqish', 'Dastur shu yerda, soat yonida ishlayapti.'], uzc: ['Очиш', 'Чиқиш', 'Дастур шу ерда, соат ёнида ишлаяпти.'], en: ['Open', 'Quit', 'The app keeps running here, near the clock.'] };
-  const ERR = { none: 'Устройство не подключено.', sleep: 'Устройство спит. Пошевелите мышь или нажмите клавишу и повторите.', busy: 'Устройство занято другой программой. Закройте её и повторите.', verify: 'Устройство не подтвердило запись. Попробуйте ещё раз.', layout: 'Незнакомый ответ устройства, запись отменена.', fresh: 'Показаны настройки из самого устройства. Измените нужное ещё раз.', fail: 'Устройство не подтвердило запись. Попробуйте ещё раз.' };
+  const ERR = { bt: 'По Bluetooth виден только заряд. Для настройки подключите приёмник.', none: 'Устройство не подключено.', sleep: 'Устройство спит. Пошевелите мышь или нажмите клавишу и повторите.', busy: 'Устройство занято другой программой. Закройте её и повторите.', verify: 'Устройство не подтвердило запись. Попробуйте ещё раз.', layout: 'Незнакомый ответ устройства, запись отменена.', fresh: 'Показаны настройки из самого устройства. Измените нужное ещё раз.', fail: 'Устройство не подтвердило запись. Попробуйте ещё раз.' };
   const tr = (x) => { const i = ['en', 'uz', 'uzc'].indexOf(c.state.lang || 'ru'); return i < 0 || !App.TR[x] ? x : App.TR[x][i]; };
   const say = (x) => c.say(tr(x));
 
@@ -33,7 +33,7 @@ window.NexEngine = async function NexEngine(App, hub, view) {
     if (group === 'keys' && !data.list.length) { basis[k] = j; delete pend[k]; return 'ok'; }
     status(id, 'Записываю'); const r = await hub.write(id, group, data);
     if (r.ok || (id === 'kb' && r.err === 'sleep')) { basis[k] = j; if (pend[k] === j) delete pend[k]; }
-    if (r.ok) { status(id, 'Записано в устройство'); if (k === 'kb.light' && !c.state.lit) c.setState({ lit: true }); if (k === 'fc.dpi' || k === 'fc.btn') hub.fresh('fc'); return 'ok'; }
+    if (r.ok) { status(id, 'Записано в устройство'); if (k === 'kb.light' && !c.state.lit) c.setState({ lit: true }); if (k === 'fc.dpi' || k === 'fc.btn') hub.fresh('fc'); if (k === 'a9.dpi') hub.fresh('a9'); return 'ok'; }
     status(id, 'Не записано'); return id === 'kb' && r.err === 'sleep' ? 'kbsleep' : r.err;
   };
   const tell = (e) => { if (e === 'kbsleep') say('Клавиатура спит. Настройка запишется сама, когда она проснётся.'); else if (e !== 'ok') say(ERR[e] || ERR.fail); };
@@ -52,8 +52,8 @@ window.NexEngine = async function NexEngine(App, hub, view) {
   let evOld = view.evActive ? null : -1;
   const events = (v) => {
     // Ритм музыки и экрана считает программа, поэтому после запуска она продолжает его сама.
-    const g = !resumed && c.state.link.kb && c.state.link.kb.on ? App.groups(c.state)['kb.light'] : null; if (g) { resumed = true; if (g.live && v.evNow < 0) hub.write('kb', 'light', g); }
-    const on = c.state.lit && c.state.link.kb && c.state.link.kb.on ? v.evNow : -1, key = on < 0 ? -1 : on + JSON.stringify(v.evLight); if (key === evOld) return; const was = evOld; evOld = key;
+    const g = !resumed && c.state.link.kb && c.state.link.kb.on && !c.state.link.kb.only ? App.groups(c.state)['kb.light'] : null; if (g) { resumed = true; if (g.live && v.evNow < 0) hub.write('kb', 'light', g); }
+    const on = c.state.lit && c.state.link.kb && c.state.link.kb.on && !c.state.link.kb.only ? v.evNow : -1, key = on < 0 ? -1 : on + JSON.stringify(v.evLight); if (key === evOld) return; const was = evOld; evOld = key;
     if (on >= 0) hub.write('kb', 'event', v.evLight); else if (was !== -1) hub.write('kb', 'light', App.groups(c.state)['kb.light']);
   };
 
