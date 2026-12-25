@@ -8,7 +8,7 @@ window.NexEngine = async function NexEngine(App, hub, view) {
   // До версии 0.3.0 эти настройки никуда не записывались, поэтому начинаем их с чистого листа.
   if (saved) { if (!saved.v3) { delete saved.locks; delete saved.bind; saved.v3 = true; } if (saved.tray) saved.tray = saved.tray.slice(0, 4); c.state = Object.assign({}, c.state, saved); }
   if (view.draw) c.state.dev = 'home';
-  delete c.state.pop; if (hub.upCheck) { c.up = (what) => { c.setState({ up: Object.assign({}, c.state.up, { busy: true, err: '' }) }); return hub[what](true).then((u) => { c.setState({ up: Object.assign({ checked: true }, u, { pct: null }) }); return u; }); }; setTimeout(() => { if (!dead) hub.upCheck(false).then((u) => { const was = c.state.ver; c.setState({ up: u, ver: u.now }); if (was && was !== u.now) c.say(tr('Программа обновлена') + ': ' + u.now); }); }, 1500); }
+  delete c.state.pop; if (c.state.netUp) { if (!c.state.netUp[0]) c.state.upEvery = 4; delete c.state.netUp; } if (hub.upCheck) { c.up = (what) => { c.setState({ up: Object.assign({}, c.state.up, { busy: true, err: '' }) }); return hub[what](true).then((u) => { c.setState({ up: Object.assign({ checked: true }, u, { pct: null }) }); return u; }); }; setTimeout(() => { if (!dead) hub.upCheck(false).then((u) => { const was = c.state.ver; c.setState({ up: u, ver: u.now }); if (was && was !== u.now) c.say(tr('Программа обновлена') + ': ' + u.now); }); }, 1500); }
   if (c.state.lang === 'uz') c.state.lang = 'uzc';
   const SKIP = ['up', 'pop', 'fk', 'xs', 'copies', 'toast', 'idle', 'locked', 'sysLight', 'evTest', 'flash', 'link', 'st', 'rec', 'dev', 'mtab', 'ktab', 'xtab', 'ftab', 'htab'];
   const W = { ru: ['Открыть', 'Выход', 'Программа работает здесь, возле часов.'], uz: ['Ochish', 'Chiqish', 'Dastur shu yerda, soat yonida ishlayapti.'], uzc: ['Очиш', 'Чиқиш', 'Дастур шу ерда, соат ёнида ишлаяпти.'], en: ['Open', 'Quit', 'The app keeps running here, near the clock.'] };
@@ -65,7 +65,7 @@ window.NexEngine = async function NexEngine(App, hub, view) {
     watch(); events(v);
     const s = {}; for (const k in c.state) if (!SKIP.includes(k)) s[k] = c.state[k];
     const lines = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ', ' + tr('спит или выключено') : b.chg ? ', ' + tr('заряжается') : ''));
-    const tips = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ', ' + tr('спит') : b.chg ? ' ⚡' : '')).join('\n');
+    const tips = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ', ' + tr('спит') : b.chg ? ' ⚡' : '')).join('\n') || tr('Нет подключённых устройств');
     const icons = v.trayNow.map((x) => ({ k: x.k, look: x.look, tip: tips })), j = JSON.stringify([s, lines, icons]);
     if (j !== last) { last = j; const w = W[s.lang || 'ru']; packed = [s, { icons, lines, open: w[0], quit: w[1], hidden: w[2] }]; clearTimeout(timer); timer = setTimeout(flush, 250); }
   };

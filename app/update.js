@@ -51,4 +51,11 @@ function install(file, app, keep) {
 }
 // Файлы, которые были заняты при прошлом обновлении.
 function clean(dir) { let list = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const d of list) { const p = path.join(dir, d.name); if (d.isDirectory()) clean(p); else if (/\.old\d{13}$/.test(d.name)) try { fs.unlinkSync(p); } catch { /* ещё занят */ } } }
-module.exports = { open, find, install, newer, clean };
+// Хранятся две версии: установленная и одна прежняя. Старые файлы обновлений и копии удаляются.
+function tidy(dir, now) {
+  let list = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const d of list) { const m = d.isFile() && /^nexus-hub-(\d+\.\d+\.\d+)-update\.zip(\.part)?$/.exec(d.name); if (m && (m[2] || !newer(m[1], now))) try { fs.unlinkSync(path.join(dir, d.name)); } catch { /* в другой раз */ } }
+  const old = list.filter((d) => d.isDirectory() && /^Прежняя версия \d+\.\d+\.\d+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/.test(d.name)).map((d) => d.name).sort((a, b) => (a.slice(-19) < b.slice(-19) ? 1 : -1));
+  for (const n of old.slice(1)) try { fs.rmSync(path.join(dir, n), { recursive: true, force: true }); } catch { /* в другой раз */ }
+}
+module.exports = { tidy, open, find, install, newer, clean };

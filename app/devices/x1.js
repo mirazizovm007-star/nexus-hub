@@ -83,7 +83,7 @@ class X1 {
   async read(all) { return this.withPath(all, async (h) => { this.raw = { 4: await this.get(h, 4), 5: await this.get(h, 5), 6: await this.get(h, 6) }; return decode(this.raw[4], this.raw[5], this.raw[6]); }); }
   async status(all) { const found = this.match(all).length > 0; let on = found; if (found) await this.listen(all);
     // Приёмник виден всегда, поэтому спрашиваем саму мышь: выключенная или спящая не ответит.
-    if (found && Date.now() - (this.heard || 0) > 12000) { try { await this.withPath(all, (h) => this.get(h, 5), true); } catch (e) { if (e.code !== 'sleep') throw e; on = Date.now() - (this.heard || 0) < 12000; } }
+    if (found && Date.now() - (this.heard || 0) > 3000) { try { await this.withPath(all, (h) => this.get(h, 5), true); } catch (e) { if (e.code !== 'sleep') throw e; on = Date.now() - (this.heard || 0) < 3000; } }
     return { found, on, bat: this.bat, chg: this.chg, awake: Date.now() - (this.heard || 0) < 12000 }; }
   async write(all, group, data) {
     return this.withPath(all, async (h) => {

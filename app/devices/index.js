@@ -3,11 +3,12 @@
 const { hexs, DevError, wait } = require('./common');
 const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset');
 function realIo(log) {
-  const HID = require('node-hid'); let serial = null;
+  const HID = require('node-hid'), look = require('./watch')(log); let serial = null, known = null, mark = null;
   const lib = () => (serial = serial || require('@serialport/bindings-cpp').autoDetect());
   return {
     log: (t, b) => log(t + (b ? ' ' + hexs(b) : '')),
     list: () => HID.devicesAsync(),
+    sign: look && (() => { const s = look(); if (s !== mark) { mark = s; known = null; } return s; }),
     open: async (path, quiet) => {
       let h; try { h = await HID.HIDAsync.open(path, { nonExclusive: true }); } catch (e) { throw new DevError('busy', e.message); }
       return {
@@ -18,9 +19,10 @@ function realIo(log) {
         close: () => h.close()
       };
     },
-    ports: async () => (await lib().list()).map((p) => ({ path: p.path, vendorId: parseInt(p.vendorId || '0', 16), productId: parseInt(p.productId || '0', 16) })),
+    // Список портов меняется только вместе с устройствами, поэтому между изменениями берём запомненный.
+    ports: async () => { if (known) return known; const at = mark, r = (await lib().list()).map((p) => ({ path: p.path, vendorId: parseInt(p.vendorId || '0', 16), productId: parseInt(p.productId || '0', 16) })); if (look && r.length && at === mark && mark !== null) known = r; return r; },
     openPort: async (path, quiet) => {
-      const p = await lib().open({ path, baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none', lock: true });
+      let p; try { p = await lib().open({ path, baudRate: 9600, dataBits: 8, stopBits: 1, parity: 'none', lock: true }); } catch (e) { known = null; throw e; }
       let buf = Buffer.alloc(0), wake = null, dead = false;
       (async () => { const b = Buffer.alloc(256); try { while (!dead) { const { bytesRead } = await p.read(b, 0, 256); buf = Buffer.concat([buf, b.subarray(0, bytesRead)]); if (wake) wake(); } } catch { dead = true; if (wake) wake(); } })();
       const settle = (ms) => new Promise((r) => { const t = setTimeout(() => { wake = null; r(); }, ms); wake = () => { clearTimeout(t); wake = null; r(); }; });
@@ -75,12 +77,41 @@ function ways(all, id) {
 class Devices {
   // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
   constructor(io, emit) {
-    this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {};
+    this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0;
     this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io) };
   }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
   tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
-  async scan() { this.all = await this.io.list(); for (const id of Object.keys(this.dev)) this.poke(id); return this.all; }
+  // Смотрим сюда каждые 0,7 с. Подключили или вынули: полный поиск сразу. Иначе опрашиваем только тех, чьё время пришло.
+  async tick() {
+    if (this.ticking) return; this.ticking = true;
+    try {
+      let s = null; if (this.io.sign) try { s = this.io.sign(); } catch { this.io.sign = null; }
+      const now = Date.now(), moved = s !== null && this.mark !== null && s !== this.mark; if (s !== null) this.mark = s;
+      if (moved) this.rush = now + 10000;
+      // Windows показывает разделы устройства по очереди, поэтому после изменения ищем ещё несколько раз.
+      if (moved || now - this.scanAt > (now < this.rush ? 1400 : s === null ? 3000 : 30000)) await this.scan(); else for (const id of Object.keys(this.dev)) if (this.due(id)) this.poke(id);
+    } finally { this.ticking = false; }
+  }
+  // Как часто спрашивать. Приёмники наушников и Furycube отвечают сами, без расхода батареи устройства.
+  // X1 и X98 отвечают по радио: часто спрашиваем, только пока окно открыто и вы за компьютером.
+  gap(id) {
+    const on = this.alive[id], open = !!(this.near && this.near()), here = open && !(this.away && this.away());
+    if (!on && Date.now() < this.rush) return 800;
+    if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc') return open ? 2000 : 5000;
+    if (!on) return open ? 3000 : 8000;
+    if (id === 'kb' && this.live.want) return 9000;
+    return here ? (id === 'ms' ? 4000 : 3000) : open ? (id === 'ms' ? 19000 : 9000) : this.every || 60000;
+  }
+  due(id) { return this.dev[id].match(this.all).length > 0 && (this.next[id] === 0 || Date.now() - (this.asked[id] || 0) >= this.gap(id)); }
+  wake() { this.rush = Date.now() + 10000; this.scanAt = 0; for (const id of Object.keys(this.dev)) this.next[id] = 0; }
+  gone(id, w) { const side = w.usb ? 'usb' : w.bt ? 'bt' : ''; this.synced[id] = false; this.alive[id] = false; this.next[id] = 0; this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
+  async scan() {
+    this.scanAt = Date.now(); this.all = await this.io.list();
+    // Вынутое устройство убираем сразу, не дожидаясь очереди обмена.
+    for (const id of Object.keys(this.dev)) if (this.dev[id].match(this.all).length) this.poke(id); else { const w = ways(this.all, id); this.way[id] = JSON.stringify(w); this.gone(id, w); }
+    return this.all;
+  }
   poke(id) {
     this.busy = this.busy || {}; this.again = this.again || {};
     if (this.busy[id]) { this.again[id] = true; return; }
@@ -89,22 +120,24 @@ class Devices {
   async look(id) {
     const d = this.dev[id], here = d.match(this.all).length > 0, w = ways(this.all, id), side = w.usb ? 'usb' : w.bt ? 'bt' : '', key = JSON.stringify(w);
     // Сменился способ связи: спрашиваем устройство сразу, не дожидаясь очередной проверки.
-    this.way = this.way || {}; if (this.way[id] !== key) { this.way[id] = key; this.next[id] = 0; }
-    if (!here) { this.synced[id] = false; this.next[id] = 0; return this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
-    const near = this.near && this.near() && Date.now() - ((this.asked || {})[id] || 0) > (id === 'ms' ? 19000 : 9000);
-    if (!near && Date.now() < (this.next[id] || 0)) return undefined;
+    if (this.way[id] !== key) { this.way[id] = key; this.next[id] = 0; }
+    if (!here) return this.gone(id, w);
+    if (!this.due(id)) return undefined; this.next[id] = 1;
     let st; try { st = await d.status(this.all); } catch (e) { this.io.log(id + ' состояние: ' + e.message); st = { found: true, on: false, err: e.code || 'fail' }; }
     const awake = st.awake; delete st.awake;
     st.link = st.wire || (id === 'hs' && w.usb) ? 'usb' : st.on || !side ? 'rf' : side; if (st.link === 'rf' && w.usb) st.cord = true; if (!st.on && st.link !== 'rf') st.only = true;
+    // Пока шёл вопрос, устройство вынули: ответ уже не нужен.
+    if (!d.match(this.all).length) return undefined;
+    // Сначала показываем устройство в списке, а настройки читаем следом.
+    if (st.on && !this.alive[id]) this.tell(id, st);
     if (st.on && d.read && !this.synced[id]) {
       try { const set = await d.read(this.all); this.synced[id] = true; this.io.log(id + ' прочитано ' + JSON.stringify(set)); this.tell(id, { ...st, set }); } catch (e) { this.io.log(id + ' чтение: ' + e.message); if (!awake) st = { ...st, on: false, err: e.code || 'fail' }; }
     }
     if (st.on && this.hold[id]) { const h = this.hold[id]; delete this.hold[id]; for (const g of Object.keys(h)) { try { if (h[g].live && h[g].bright > 0) this.live.start(h[g]); else await d.write(this.all, g, h[g]); this.emit(id, { late: g }); } catch (e) { this.hold[id] = Object.assign({}, h, this.hold[id]); break; } } }
-    // Одного пропущенного ответа мало: переспрашиваем через 3 секунды и только потом убираем из списка.
-    this.alive = this.alive || {}; const lost = this.alive[id] && !st.on && !st.only && st.err !== 'busy'; this.alive[id] = !!st.on;
-    if (lost) { this.next[id] = 0; setTimeout(() => this.poke(id), 3000); return undefined; }
-    // Пока окно открыто, проверяем чаще: список должен быстро меняться.
-    this.next[id] = Date.now() + (st.on ? this.every || 60000 : id === 'ms' ? 15000 : 8000); this.asked = this.asked || {}; this.asked[id] = Date.now();
+    // Одного пропущенного ответа мало: сразу переспрашиваем и только потом убираем из списка.
+    const lost = this.alive[id] && !st.on && !st.only && st.err !== 'busy'; this.alive[id] = !!st.on; this.asked[id] = Date.now();
+    if (!d.match(this.all).length) return undefined;
+    if (lost) { setTimeout(() => { this.next[id] = 0; this.poke(id); }, 700); return undefined; }
     this.tell(id, st); return undefined;
   }
   // После неудачи клавиатура получит настройку сама, как только проснётся.
@@ -117,7 +150,7 @@ class Devices {
           if (data.live && data.bright > 0) { const s = await d.status(this.all); if (!s.found) throw new DevError('none'); if (!s.on) throw new DevError('sleep'); if (this.hold.kb) delete this.hold.kb.light; this.live.start(data); return { ok: true }; }
           await this.live.stop();
         }
-        await d.write(this.all, group, data); if (this.hold[id]) delete this.hold[id][group]; this.io.log(`${id}.${group} записано`); if (!(this.alive && this.alive[id])) { this.next[id] = 0; this.poke(id); } return { ok: true };
+        await d.write(this.all, group, data); if (this.hold[id]) delete this.hold[id][group]; this.io.log(`${id}.${group} записано`); if (!this.alive[id]) { this.next[id] = 0; this.poke(id); } return { ok: true };
       } catch (e) {
         this.io.log(`${id}.${group} не записано: ${e.code || ''} ${e.message}`); this.next[id] = 0;
         if (id === 'kb' && group !== 'event' && e.code === 'sleep') (this.hold[id] = this.hold[id] || {})[group] = data;

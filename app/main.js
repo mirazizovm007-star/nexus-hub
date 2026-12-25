@@ -54,13 +54,14 @@ async function upCheck(_e, online) {
   let far = null, err = ''; try { far = await upNet(); } catch (e) { log('Проверка обновлений: ' + e.message); err = e.code === 'empty' ? 'empty' : 'net'; }
   const best = far && !(local && !update.newer(far.version, local.version)) ? far : local; return upTell(best, best ? '' : err);
 }
-async function upAuto() {
-  if (state.netUp && !state.netUp[0]) return; const u = await upCheck(null, true); if (u.err) return; push({ up: u });
+// Когда проверять самим: при запуске, раз в день, раз в неделю, раз в месяц или только вручную.
+const upFile = () => path.join(app.getPath('userData'), 'update.json'), PERIOD = [0, 1, 7, 30];
+async function upAuto(start) {
+  const n = Number.isInteger(state.upEvery) ? state.upEvery : 1, last = (readJson(upFile()) || {}).last || 0, gone = Date.now() - last;
+  if (!(n in PERIOD) || (n === 0 ? !start : gone >= 0 && gone < PERIOD[n] * 864e5)) return;
+  const u = await upCheck(null, true); if (u.err === 'net') return;
+  try { fs.writeFileSync(upFile(), JSON.stringify({ last: Date.now() })); } catch { /* проверим ещё раз позже */ } if (u.err) return; push({ up: u });
   if (u.next && upTold !== u.next) { upTold = u.next; const w = { en: ['New version', 'Open Settings, About.'], uzc: ['Янги версия', 'Созламалар, Дастур ҳақида бўлимини очинг.'] }[state.lang] || ['Новая версия', 'Откройте «Настройки», «О программе».']; note(`${w[0]} ${u.next}`, w[1]); }
-}
-async function upPick() {
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'NEXUS HUB', extensions: ['zip'] }] }); if (r.canceled) return upCheck();
-  try { const u = update.open(r.filePaths[0]); return update.newer(u.version, version) ? upTell({ version: u.version, news: u.news, file: r.filePaths[0] }) : upTell(null, 'old'); } catch (e) { log('Обновление: ' + e.message); return upTell(null, 'bad'); }
 }
 async function upLoad(x, to) {
   const r = await net.fetch(x.file, { cache: 'no-store', signal: AbortSignal.timeout(1800e3) }); if (!r.ok || !r.body) throw Object.assign(new Error('ответ ' + r.status), { code: 'net' });
@@ -190,8 +191,8 @@ else {
     ipcMain.on('ready', (e) => { if (!win || e.sender !== win.webContents) return; stopBack(); memory('с окном'); push({ copies: list(), ...env }); for (const id of Object.keys(links)) win.webContents.send('device', id, links[id]); for (const id of ['ms', 'fc', 'hs']) devices.fresh(id); findDevices(); });
     ipcMain.on('win', (_e, w) => { if (!win) return; if (w === 'min') win.minimize(); else if (w === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (w === 'close') win.close(); });
     ipcMain.on('notify', (_e, t, b) => note(t, b));
-    ipcMain.handle('upCheck', upCheck); ipcMain.handle('upPick', upPick); ipcMain.handle('upInstall', upInstall); ipcMain.on('upDir', () => { fs.mkdirSync(upDir, { recursive: true }); shell.openPath(upDir); });
-    setTimeout(() => update.clean(appDir), 5000); setTimeout(upAuto, 15e3); setInterval(upAuto, 24 * 3600e3);
+    ipcMain.handle('upCheck', upCheck); ipcMain.handle('upInstall', upInstall);
+    setTimeout(() => update.clean(appDir), 5000); setTimeout(() => upAuto(true), (!app.isPackaged && Number(process.env.NEXUS_UPWAIT)) || 15e3); setInterval(() => upAuto(false), 3600e3); update.tidy(upDir, version);
     // Установленная копия: номер версии в списке программ Windows.
     if (process.platform === 'win32' && fs.existsSync(path.join(exeDir, 'Uninstall.exe'))) execFile('reg', ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NEXUS HUB', '/v', 'DisplayVersion', '/d', version, '/f'], { windowsHide: true }, () => {});
     ipcMain.handle('copySave', (_e, data) => (good(data) ? saveCopy('Копия', data) : list()));
@@ -202,12 +203,13 @@ else {
     devices = new Devices(io, (id, x) => { if (!x.set && !x.late) links[id] = x; toDevice(id, x); });
     ipcMain.handle('write', (_e, id, group, data) => writeTo(id, group, data));
     devices.near = () => !!(win && !win.isDestroyed() && win.isVisible());
+    devices.away = () => powerMonitor.getSystemIdleTime() >= 60;
     ipcMain.on('fresh', (_e, id) => devices.fresh(String(id)));
     if (!app.isPackaged) global.TRAYS = trays;
     devices.fork = () => utilityProcess.fork(path.join(__dirname, 'devices', 'live.js'), [], { serviceName: 'NEXUS HUB', stdio: 'ignore', execArgv: ['--max-old-space-size=48'] });
     env.sysLight = light(); nativeTheme.on('updated', () => push({ sysLight: light() }));
     if (process.argv.includes('--hidden') && good(state) && (!state.tray || state.tray[0])) { updateTray(); startBack(); findDevices(); memory('без окна'); } else create();
-    setTimeout(autoCopy, 4000); setInterval(autoCopy, 3600e3); setInterval(findDevices, 10e3);
+    setTimeout(autoCopy, 4000); setInterval(autoCopy, 3600e3); findDevices(); setInterval(() => devices.tick().catch((e) => log('Опрос устройств: ' + e.message)), 700); powerMonitor.on('resume', () => devices.wake()); powerMonitor.on('unlock-screen', () => devices.wake());
     let idle = false;
     setInterval(() => { const now = powerMonitor.getSystemIdleTime() >= 300; if (now !== idle) { idle = now; push({ idle }); } }, 5000);
     powerMonitor.on('lock-screen', () => push({ locked: true })); powerMonitor.on('unlock-screen', () => push({ locked: false }));
