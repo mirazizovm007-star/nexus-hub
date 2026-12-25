@@ -1,7 +1,7 @@
 {
   "name": "nexus-hub",
   "productName": "NEXUS HUB",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Единая программа для мышей и клавиатур",
   "main": "main.js",
   "private": true,
@@ -11,8 +11,8 @@
     "node-hid": "3.5.0"
   },
   "news": {
-    "ru": "Новый логотип. Подключение и отключение устройств видно почти сразу. При установке можно выбрать папку. В настройках только подключённые устройства и выбор, как часто проверять обновления.",
-    "uzc": "Янги логотип. Қурилма уланиши ва узилиши деярли дарҳол кўринади. Ўрнатишда папкани танлаш мумкин. Созламаларда фақат уланган қурилмалар ва янгиланишни текшириш даври.",
-    "en": "New logo. Connecting and disconnecting devices shows almost at once. You can choose the install folder. Settings show only connected devices and how often to check for updates."
+    "ru": "Новая мышь: ATK Dragonfly A9 SE. Видны её заряд и подключение.",
+    "uzc": "Янги сичқонча: ATK Dragonfly A9 SE. Қуввати ва уланиши кўринади.",
+    "en": "New mouse: ATK Dragonfly A9 SE. Its battery and connection are shown."
   }
 }

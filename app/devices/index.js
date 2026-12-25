@@ -1,7 +1,7 @@
 'use strict';
 // Общая очередь: у каждого устройства своя, чтобы команды не перемешивались.
 const { hexs, DevError, wait } = require('./common');
-const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset');
+const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset'); const { A9 } = require('./a9');
 function realIo(log) {
   const HID = require('node-hid'), look = require('./watch')(log); let serial = null, known = null, mark = null;
   const lib = () => (serial = serial || require('@serialport/bindings-cpp').autoDetect());
@@ -16,6 +16,7 @@ function realIo(log) {
         read: async (ms) => { const r = await h.read(ms); if (r && r.length && ms > 1 && !quiet) log('< ' + hexs(r)); return r && r.length ? Buffer.from(r) : null; },
         setFeature: async (b) => { if (!quiet) log('F> ' + hexs(b)); return h.sendFeatureReport([...b]); },
         getFeature: async (id, len) => { let r; try { r = await h.getFeatureReport(id, len); } catch (e) { r = await h.getFeatureReport(id, 65); } if (!quiet) log('F< ' + hexs(r)); return Buffer.from(r); },
+        descr: async () => Buffer.from(await h.getReportDescriptor()),
         close: () => h.close()
       };
     },
@@ -66,19 +67,21 @@ class Live {
   async stop() { if (!this.want) return; this.want = null; this.text = ''; this.falls = 0; const p = this.proc; this.proc = null; if (p) p.kill(); await this.shut(); }
 }
 // Чем подключено: rf = приёмник 2,4 ГГц, usb = кабель, bt = Bluetooth. cord = кабель вставлен, но связь идёт через приёмник.
-const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]] };
-const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i };
+const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]], a9: [0x373b, [0x10c9]] };
+// У наушников и мыши ATK один производитель, поэтому смотрим ещё и на номер устройства.
+const OWN = { hs: (d) => d.productId === 0x11cb || d.productId === 0x11ca, a9: (d) => d.productId === 0x10c9 || (d.productId !== 0x11cb && d.productId !== 0x11ca && /a9|dragonfly/i.test(d.product || '')) };
+const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i };
 const isBt = (d) => /00001812-0000|00001124-0000|bth(enum|le)/i.test(d.path || '');
 function ways(all, id) {
   const [v, rf] = VID[id], o = { rf: false, usb: false, bt: false };
-  for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || d.vendorId === v) o.bt = true; } else if (d.vendorId === v) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
+  for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || (d.vendorId === v && !OWN[id])) o.bt = true; } else if (d.vendorId === v && (!OWN[id] || OWN[id](d))) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
   return o;
 }
 class Devices {
   // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
   constructor(io, emit) {
     this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0;
-    this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io) };
+    this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io) }; this.dev.a9.every = () => this.every || 60000;
   }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
   tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
@@ -93,19 +96,19 @@ class Devices {
       if (moved || now - this.scanAt > (now < this.rush ? 1400 : s === null ? 3000 : 30000)) await this.scan(); else for (const id of Object.keys(this.dev)) if (this.due(id)) this.poke(id);
     } finally { this.ticking = false; }
   }
-  // Как часто спрашивать. Приёмники наушников и Furycube отвечают сами, без расхода батареи устройства.
+  // Как часто спрашивать. Приёмники наушников, Furycube и A9 SE отвечают сами, без расхода батареи устройства.
   // X1 и X98 отвечают по радио: часто спрашиваем, только пока окно открыто и вы за компьютером.
   gap(id) {
     const on = this.alive[id], open = !!(this.near && this.near()), here = open && !(this.away && this.away());
     if (!on && Date.now() < this.rush) return 800;
-    if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc') return open ? 2000 : 5000;
+    if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc' || id === 'a9') return open ? 2000 : 5000;
     if (!on) return open ? 3000 : 8000;
     if (id === 'kb' && this.live.want) return 9000;
     return here ? (id === 'ms' ? 4000 : 3000) : open ? (id === 'ms' ? 19000 : 9000) : this.every || 60000;
   }
   due(id) { return this.dev[id].match(this.all).length > 0 && (this.next[id] === 0 || Date.now() - (this.asked[id] || 0) >= this.gap(id)); }
   wake() { this.rush = Date.now() + 10000; this.scanAt = 0; for (const id of Object.keys(this.dev)) this.next[id] = 0; }
-  gone(id, w) { const side = w.usb ? 'usb' : w.bt ? 'bt' : ''; this.synced[id] = false; this.alive[id] = false; this.next[id] = 0; this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
+  gone(id, w) { if (this.dev[id].reset) this.dev[id].reset(); const side = w.usb ? 'usb' : w.bt ? 'bt' : ''; this.synced[id] = false; this.alive[id] = false; this.next[id] = 0; this.tell(id, side ? { found: true, on: false, only: true, link: side } : { found: false }); }
   async scan() {
     this.scanAt = Date.now(); this.all = await this.io.list();
     // Вынутое устройство убираем сразу, не дожидаясь очереди обмена.

@@ -1,6 +1,6 @@
 # NEXUS HUB
 
-Одна программа для Windows вместо четырёх: клавиатура Attack Shark X98, мышь Attack Shark X1, наушники ATK N9 PRO и мышь Furycube A1.
+Одна программа для Windows вместо нескольких: клавиатура Attack Shark X98, мышь Attack Shark X1, наушники ATK N9 PRO, мышь Furycube A1 и мышь ATK Dragonfly A9 SE (пока только заряд и подключение).
 
 **[Скачать установщик](https://github.com/mirazizovm007-star/nexus-hub/releases/latest)**: файл `NEXUS-HUB-…-Setup.exe`. Нужна 64-разрядная Windows 10 или новее, права администратора не нужны.
 

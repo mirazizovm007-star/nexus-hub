@@ -1,9 +1,9 @@
 // Данные для экрана: главная с карточками, меню устройства, подписи на фото и подсветка клавиш.
 window.NexView = (App, c) => {
   Object.assign(App.TR, window.NEX_NEW);
-  const DEV = [['kb', 'Attack Shark X98', 'Клавиатура'], ['ms', 'Attack Shark X1', 'Игровая мышь'], ['hs', 'ATK N9 PRO', 'Наушники'], ['fc', 'Furycube A1', 'Рабочая мышь']];
+  const DEV = [['kb', 'Attack Shark X98', 'Клавиатура'], ['ms', 'Attack Shark X1', 'Игровая мышь'], ['hs', 'ATK N9 PRO', 'Наушники'], ['fc', 'Furycube A1', 'Рабочая мышь'], ['a9', 'ATK Dragonfly A9 SE', 'Игровая мышь']];
   const D = { keys: 'M4 6h16v12H4zM8 10h.010M12 10h.010M16 10h.010M8 14h8', btn: 'M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0zM12 4v6M7 11h10', dpi: 'M12 4v3M12 17v3M4 12h3M17 12h3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', light: 'M9 18h6M10 21h4M8.500 15a6 6 0 1 1 7 0c-.500.500-.500 1.500-.500 2h-6c0-.500 0-1.500-.500-2z', mac: 'M8 5v14l11-7z', pow: 'M4 8h13v8H4zM20 11v2M7 11v2', ev: 'M13 3 5 14h6l-1 7 8-11h-6z', prof: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20a7 7 0 0 1 14 0', snd: 'M6 5v14M12 5v14M18 5v14M4 9h4M10 15h4M16 8h4', mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11a6 6 0 0 0 12 0M12 17v4', look: 'M12 4a8 8 0 1 0 0 16c2 0 1-2 2-3s6 0 6-5a8 8 0 0 0-8-8M8 11h.010M12 8h.010M16 11h.010', tray: 'M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4', copy: 'M12 4v11M8 11l4 4 4-4M5 19h14' };
-  const TABS = { ms: ['btn', 'dpi', 'mac', 'pow', 'prof'], kb: ['keys', 'light', 'mac', 'pow', 'ev', 'prof'], fc: ['btn', 'dpi', 'pow', 'prof'], hs: ['snd', 'mic', 'prof'], set: ['look', 'tray', 'copy'] };
+  const TABS = { ms: ['btn', 'dpi', 'mac', 'pow', 'prof'], kb: ['keys', 'light', 'mac', 'pow', 'ev', 'prof'], fc: ['btn', 'dpi', 'pow', 'prof'], hs: ['snd', 'mic', 'prof'], a9: ['pow'], set: ['look', 'tray', 'copy'] };
   // Точки на фото X1: сторона подписи, высота подписи, точка на мыши.
   const MARK = [['l', 60, 214, 108], ['r', 60, 334, 108], ['r', 150, 281, 92], ['l', 176, 176, 183], ['l', 262, 186, 247], ['r', 240, 281, 171]];
   const PAL = { dark: ['#17181b', '#222428', '#2d3036', '#33363d', '#454a53', '#f0f2f5', '#aab1bb'], black: ['#0e0e0e', '#1b1b1b', '#282828', '#2b2b2b', '#434343', '#f2f2f2', '#adadad'], light: ['#eef0f3', '#ffffff', '#e6e9ee', '#d5dae1', '#b9c0ca', '#1a1d22', '#525b67'] };
@@ -13,7 +13,7 @@ window.NexView = (App, c) => {
   const FA = [['Левый клик', 0x4181], ['Правый клик', 0x4182], ['Средний клик', 0x4184], ['Вперёд', 0x4190], ['Назад', 0x4188], ['Смена DPI', 0x4802], ['DPI больше', 0x4801], ['DPI меньше', 0x4800], ['Прокрутка вверх', 0x4201], ['Прокрутка вниз', 0x42ff], ['Прокрутка влево', 0x41a0], ['Прокрутка вправо', 0x41c0], ['Копировать', 0x3106], ['Вставить', 0x3119], ['Вырезать', 0x311b], ['Отменить', 0x311d], ['Выделить всё', 0x3104], ['Скриншот', 0x3a16], ['Рабочий стол', 0x3807], ['Пауза и пуск', 0x50cd], ['Следующий трек', 0x50b5], ['Предыдущий трек', 0x50b6], ['Громче', 0x50e9], ['Тише', 0x50ea], ['Без звука', 0x50e2], ['Отключить', 0xffff]];
   const nameOf = (x) => { const a = FA.find((y) => y[1] === x); return a ? a[0] : (x & 0xc000) === 0x8000 ? 'Макрос Furycube' : 'Другое действие'; };
   // Цвет корпуса на фото: название, образец, хвост имени файла.
-  const SKIN = { kb: [['Чёрный с жёлтым', '#f7c02c', ''], ['Чёрный', '#2a2a2e', '_black'], ['Белый', '#eceef2', '_white'], ['Розовый', '#f3c3d2', '_pink']], ms: [['Белый', '#f2f3f5', ''], ['Чёрный', '#2a2b2e', '_black'], ['Розовый', '#fbb9cf', '_pink'], ['Голубой', '#8fb4f5', '_blue']], hs: [['Чёрный', '#2a2a2c', ''], ['Белый', '#f0f1f3', '_white']], fc: [['Графитовый', '#4b4f4f', ''], ['Белый', '#e6e8ee', '_white'], ['Синий', '#35507f', '_blue']] };
+  const SKIN = { kb: [['Чёрный с жёлтым', '#f7c02c', ''], ['Чёрный', '#2a2a2e', '_black'], ['Белый', '#eceef2', '_white'], ['Розовый', '#f3c3d2', '_pink']], ms: [['Белый', '#f2f3f5', ''], ['Чёрный', '#2a2b2e', '_black'], ['Розовый', '#fbb9cf', '_pink'], ['Голубой', '#8fb4f5', '_blue']], hs: [['Чёрный', '#2a2a2c', ''], ['Белый', '#f0f1f3', '_white']], fc: [['Графитовый', '#4b4f4f', ''], ['Белый', '#e6e8ee', '_white'], ['Синий', '#35507f', '_blue']], a9: [['Чёрный', '#1f1e20', '']] };
   const LINK = { rf: ['M3 9.500a13 13 0 0 1 18 0M6.500 13a8 8 0 0 1 11 0M10 16.500a3 3 0 0 1 4 0M12 19.500h.010', '2,4 ГГц'], usb: ['M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5', 'Кабель'], bt: ['m7 8 10 8-5 4V4l5 4-10 8', 'Bluetooth'], no: ['M3 9.500a13 13 0 0 1 18 0M6.500 13a8 8 0 0 1 11 0M10 16.500a3 3 0 0 1 4 0M12 19.500h.010M4 4l16 16', 'Не подключено'] };
   const XS = [['sys', 'Система', 'look'], ['note', 'Уведомления', 'tray'], ['icons', 'Значки возле часов', 'tray'], ['look', 'Внешний вид', 'look'], ['copy', 'Резервная копия', 'copy'], ['about', 'О программе', 'look']];
   return (v) => {
@@ -42,12 +42,12 @@ window.NexView = (App, c) => {
       fcActs: FA.map(([n, x]) => ({ name: tr(n), on: bind[FB[fk][1]] === x, pick: () => { if (!bind.length) { c.say(tr('Мышь ещё не прочитана. Пошевелите её и подождите секунду.')); return; } const next = bind.slice(); next[FB[fk][1]] = x; if (!FB.some((b) => next[b[1]] === 0x4181)) c.say(tr('Левый клик должен остаться хотя бы на одной кнопке.')); else at({ fc: { ...s.fc, btn: next } }); } })),
       photo: isDev ? pic(dev) : '', skins: isDev ? SKIN[dev].map(([n, col], i) => ({ name: tr(n), v: col, on: ((s.skin || {})[dev] || 0) === i, pick: () => at({ skin: { ...s.skin, [dev]: i } }) })) : [], pillc: isDev ? lk(dev).lc : '' };
     return Object.assign(v, {
-      L: window.NEX_WORDS.map((x) => nice(tr(x))), home, inner: !home, isDev, page: p[0],
+      L: window.NEX_WORDS.map((x) => nice(tr(x))), home, inner: !home, isDev, canSave: isDev && dev !== 'a9', page: p[0],
       vars: `--bg:${p[0]};--pan:${p[1]};--row:${p[2]};--line:${p[3]};--ln2:${p[4]};--txt:${p[5]};--mut:${p[6]};--c:${v.v.c};--onc:${v.v.onc};--ct:${v.v.ct};--g:${v.v.g};--ong:${v.v.ong};--dim:${p[4]}`,
       goHome: () => at({ dev: 'home', pop: null }), ...set, ...top, ...extra,
       goTray: () => at({ dev: 'set', xs: 'note', xtab: 'tray' }), goCopy: () => at({ dev: 'set', xs: 'copy', xtab: 'copy' }), go_set: () => at({ dev: 'set', pop: null }),
       nextTheme: () => at({ theme: { dark: 'black', black: 'light' }[theme] || 'dark' }),
-      where: isDev ? DEV.find((d) => d[0] === dev)[1] : tr('Настройки'), me: isDev ? { ...tb(dev), ...lk(dev) } : {}, line: { ms: v.msLine, kb: v.kbLine, fc: v.fcLine, hs: v.hsLine }[dev] || '',
+      where: isDev ? DEV.find((d) => d[0] === dev)[1] : tr('Настройки'), me: isDev ? { ...tb(dev), ...lk(dev) } : {}, line: { ms: v.msLine, kb: v.kbLine, fc: v.fcLine, hs: v.hsLine, a9: v.a9Line }[dev] || '',
       cards: home ? here.map(([k, name, kind]) => ({ k, name, img: pic(k), st: tr(kind) + ((s.link[k] || {}).on ? '' : '. ' + up(tr(stat(k)))), ...tb(k), ...lk(k), label: `${name}, ${v.tb[k].p}`, go: v['go_' + k] })) : [],
       themes: v.themes.map((m, n) => { const q = [PAL.dark, PAL.black, PAL.light][n]; return q ? { ...m, a: q[0], b: q[2] } : { ...m, a: `linear-gradient(90deg, ${PAL.dark[0]} 50%, ${PAL.light[0]} 50%)`, b: '#8b929c' }; }),
       menu: home ? [] : v.tabs.map((t, n) => ({ ...t, d: D[(TABS[dev] || [])[n]] || D.look })),
