@@ -65,7 +65,7 @@ window.NexEngine = async function NexEngine(App, hub, view) {
     watch(); events(v);
     const s = {}; for (const k in c.state) if (!SKIP.includes(k)) s[k] = c.state[k];
     const lines = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ', ' + tr('спит или выключено') : b.chg ? ', ' + tr('заряжается') : ''));
-    const tips = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ', ' + tr('спит') : b.chg ? ' ⚡' : '')).join('\n') || tr('Нет подключённых устройств');
+    const tips = v.bats.map((b) => b.name + ': ' + b.p + (b.n === null ? '' : b.old ? ' 💤' : b.chg ? ' ⚡' : '')).join('\n') || tr('Нет подключённых устройств');
     const icons = v.trayNow.map((x) => ({ k: x.k, look: x.look, tip: tips })), j = JSON.stringify([s, lines, icons]);
     if (j !== last) { last = j; const w = W[s.lang || 'ru']; packed = [s, { icons, lines, open: w[0], quit: w[1], hidden: w[2] }]; clearTimeout(timer); timer = setTimeout(flush, 250); }
   };

@@ -1,7 +1,7 @@
 {
   "name": "nexus-hub",
   "productName": "NEXUS HUB",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Единая программа для мышей и клавиатур",
   "main": "main.js",
   "private": true,
@@ -11,8 +11,8 @@
     "node-hid": "3.5.0"
   },
   "news": {
-    "ru": "Все устройства видны и по Bluetooth, с зарядом. ATK Dragonfly A9 SE: DPI, частота, кнопки, макросы, сон и другие настройки. Цвет мыши на выбор. Новый значок на ярлыках.",
-    "uzc": "Барча қурилмалар Bluetooth орқали ҳам заряди билан кўринади. ATK Dragonfly A9 SE: DPI, частота, тугмалар, макрослар, уйқу ва бошқа созламалар. Сичқонча рангини танлаш мумкин. Ёрлиқларда янги белги.",
-    "en": "All devices are shown over Bluetooth too, with battery level. ATK Dragonfly A9 SE: DPI, polling rate, buttons, macros, sleep and other settings. Choose the mouse colour. New icon on shortcuts."
+    "ru": "В подсказке возле часов вместо слова «спит» значок 💤.",
+    "uzc": "Соат ёнидаги изоҳда «ухлаяпти» сўзи ўрнига 💤 белгиси.",
+    "en": "The tip by the clock shows 💤 instead of the word “asleep”."
   }
 }
