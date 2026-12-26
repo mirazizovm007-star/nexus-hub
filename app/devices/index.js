@@ -1,7 +1,7 @@
 'use strict';
 // Общая очередь: у каждого устройства своя, чтобы команды не перемешивались.
 const { hexs, DevError, wait } = require('./common');
-const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset'); const { A9 } = require('./a9');
+const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset'); const { A9 } = require('./a9'); const { Rapoo } = require('./rapoo');
 function realIo(log) {
   const HID = require('node-hid'), look = require('./watch')(log); let serial = null, known = null, mark = null;
   const lib = () => (serial = serial || require('@serialport/bindings-cpp').autoDetect());
@@ -68,13 +68,13 @@ class Live {
   async stop() { if (!this.want) return; this.want = null; this.text = ''; this.falls = 0; const p = this.proc; this.proc = null; if (p) p.kill(); await this.shut(); }
 }
 // Чем подключено: rf = приёмник 2,4 ГГц, usb = кабель, bt = Bluetooth. cord = кабель вставлен, но связь идёт через приёмник.
-const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]], a9: [0x373b, [0x10c9]] };
+const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]], a9: [0x373b, [0x10c9]], rp: [0x24ae, [0x2015]] };
 // У наушников и мыши ATK один производитель, поэтому смотрим ещё и на номер устройства.
 const OWN = { hs: (d) => d.productId === 0x11cb || d.productId === 0x11ca, a9: (d) => d.productId === 0x10c9 || (d.productId !== 0x11cb && d.productId !== 0x11ca && /a9|dragonfly/i.test(d.product || '')) };
-const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i };
+const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i, rp: /rapoo ?m50/i };
 const isBt = (d) => /00001812-0000|00001124-0000|bth(enum|le)/i.test(d.path || '');
 // Кто из наших на связи по Bluetooth. Имена и номера сняты с настоящих устройств.
-const AIR = { kb: (d) => /\bx98\b/i.test(d.name) || (d.vid === 0x1a2c && d.pid === 0xa034), ms: (d) => /^x1(-bt\d?)?$|shark ?x1\b/i.test(d.name.trim()), fc: (d) => /furycube|^a1 bt/i.test(d.name) || (d.vid === 0x32c2 && d.pid === 0x26), hs: (d) => /\bn9 ?pro/i.test(d.name), a9: (d) => /\ba9 ?se\b/i.test(d.name) || (d.vid === 0x373b && d.pid === 0x1135) };
+const AIR = { kb: (d) => /\bx98\b/i.test(d.name) || (d.vid === 0x1a2c && d.pid === 0xa034), ms: (d) => /^x1(-bt\d?)?$|shark ?x1\b/i.test(d.name.trim()), fc: (d) => /furycube|^a1 bt/i.test(d.name) || (d.vid === 0x32c2 && d.pid === 0x26), hs: (d) => /\bn9 ?pro/i.test(d.name), a9: (d) => /\ba9 ?se\b/i.test(d.name) || (d.vid === 0x373b && d.pid === 0x1135), rp: () => false };
 function ways(all, id) {
   const [v, rf] = VID[id], o = { rf: false, usb: false, bt: false };
   for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || (d.vendorId === v && !OWN[id])) o.bt = true; } else if (d.vendorId === v && (!OWN[id] || OWN[id](d))) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
@@ -84,7 +84,7 @@ class Devices {
   // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
   constructor(io, emit) {
     this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0; this.air = {}; this.airAt = 0;
-    this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io) }; this.dev.a9.every = () => this.every || 60000;
+    this.dev = { kb: new X98(io), ms: new X1(io, (ev) => { this.next.ms = 0; if (ev === 0x10 || ev === 0x20) this.synced.ms = false; this.poke('ms'); }), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io), rp: new Rapoo() }; this.dev.a9.every = () => this.every || 60000;
   }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
   tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
@@ -114,7 +114,7 @@ class Devices {
   gap(id) {
     const on = this.alive[id], open = !!(this.near && this.near()), here = open && !(this.away && this.away());
     if (!on && Date.now() < this.rush) return 800;
-    if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc' || id === 'a9') return open ? 2000 : 5000;
+    if (id === 'rp') return 3600e3; if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc' || id === 'a9') return open ? 2000 : 5000;
     if (!on) return open ? 3000 : 8000;
     if (id === 'kb' && this.live.want) return 9000;
     return here ? (id === 'ms' ? 4000 : 3000) : open ? (id === 'ms' ? 19000 : 9000) : this.every || 60000;
