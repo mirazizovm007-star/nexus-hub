@@ -205,7 +205,7 @@ else {
     const saved = readJson(settingsFile); state = good(saved) ? saved : {};
     ipcMain.handle('load', () => (good(state) ? state : null));
     ipcMain.on('save', (_e, data, info) => saveState(data, info)); ipcMain.handle('evActive', () => evActive);
-    ipcMain.on('ready', (e) => { if (!win || e.sender !== win.webContents) return; stopBack(); memory('с окном'); push({ copies: list(), ...env }); for (const id of Object.keys(links)) win.webContents.send('device', id, links[id]); for (const id of ['ms', 'fc', 'hs', 'a9']) devices.fresh(id); findDevices(); });
+    ipcMain.on('ready', (e) => { if (!win || e.sender !== win.webContents) return; stopBack(); memory('с окном'); push({ copies: list(), ...env }); for (const id of Object.keys(links)) win.webContents.send('device', id, links[id]); for (const id of ['ms', 'fc', 'hs', 'a9', 's3']) devices.fresh(id); findDevices(); });
     ipcMain.on('win', (_e, w) => { if (!win) return; if (w === 'min') win.minimize(); else if (w === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (w === 'close') win.close(); });
     ipcMain.on('notify', (_e, t, b) => note(t, b));
     ipcMain.handle('upCheck', upCheck); ipcMain.handle('upInstall', upInstall);

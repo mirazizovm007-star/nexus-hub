@@ -1,16 +1,17 @@
 'use strict';
 // Мышь Attack Shark X1 (1D57:FA60, приёмник). Настройки читаются и меняются отчётами feature 04, 05, 06, 08.
-const { wait, DevError, sum, clamp } = require('./common');
-const LEN = { 4: 56, 5: 15, 6: 9 };
+const { wait, DevError, sum, clamp } = require('./common'); const { Fa60 } = require('./fa60');
+const LEN = { 4: 56, 5: 15, 6: 9, 8: 59 };
 const HELLO = [0x0c, 0x0a, 1, 0xfe, 1, 0xfe, 0, 0, 0, 0];
 const RATES = { 1: 3, 2: 2, 4: 1, 8: 0 };
+const END = { 4: [49, 50], 5: [10, 11], 8: [56, 57] };
 const good = (id, b) => {
   if (!b || b.length < LEN[id] || b[0] !== id) return false;
   if (id === 6) return RATES[b[3]] !== undefined && (b[3] ^ b[4]) === 0xff;
-  const [end, at] = id === 4 ? [49, 50] : [10, 11];
+  const [end, at] = END[id];
   return sum(b, 3, end) === (b[at] << 8 | b[at + 1]);
 };
-const seal = (id, b) => { if (id === 6) { b[4] = b[3] ^ 0xff; return b; } const [end, at] = id === 4 ? [49, 50] : [10, 11], s = sum(b, 3, end); b[at] = s >> 8; b[at + 1] = s & 255; return b; };
+const seal = (id, b) => { if (id === 6) { b[4] = b[3] ^ 0xff; return b; } const [end, at] = END[id], s = sum(b, 3, end); b[at] = s >> 8; b[at + 1] = s & 255; return b; };
 const slots = (b) => { const r = []; for (let i = 0; i < 8; i++) if (b[5] >> i & 1) r.push(i); return r; };
 const dpiAt = (b, i) => ((b[16 + i] << 8 | b[8 + i]) + 1) * (b[6] >> i & 1 ? 100 : 50);
 function decode(r4, r5, r6) {
@@ -48,23 +49,8 @@ function encodeMacro(slot, events, rep) {
 }
 const CELLS = [0, 1, 2, 6, 7];
 class X1 {
-  constructor(io, onEvent) { this.io = io; this.onEvent = onEvent; this.bat = null; this.chg = false; this.ear = null; this.raw = {}; this.path = null; }
-  match(all) { return all.filter((d) => d.vendorId === 0x1d57 && d.productId === 0xfa60 && d.interface === 2); }
-  async listen(all) {
-    if (this.ear) return; const d = this.match(all).find((x) => x.usagePage === 0x0a); if (!d) return;
-    let h; try { h = await this.io.open(d.path); } catch { return; }
-    this.ear = h;
-    (async () => {
-      try {
-        for (;;) {
-          const r = await h.read(4000); if (!r || r[0] !== 3) continue;
-          this.heard = Date.now();
-          if ((r[2] & 0xfe) === 0x40 && r[4] <= 100) { this.bat = r[4]; this.chg = r[3] === 2; }
-          this.onEvent(r[2]);
-        }
-      } catch { /* приёмник вынули */ } finally { this.ear = null; h.close().catch(() => {}); }
-    })();
-  }
+  constructor(io, onEvent, hub, id) { this.io = io; this.id = id || 'ms'; this.hub = hub || new Fa60(io); this.hub.who[{ ms: 0xb1, s3: 0xea }[this.id]] = onEvent; this.raw = {}; }
+  match(all) { return this.hub.match(all, this.id); }
   async get(h, id) {
     for (let t = 0; t < 2; t++) {
       await h.setFeature([0xa0, id, LEN[id], 0, 1, 0, 0, 0]); await wait(120);
@@ -77,14 +63,18 @@ class X1 {
     throw new DevError('sleep', 'отчёт ' + id + ' не получен');
   }
   async withPath(all, fn, quiet) {
-    const list = this.match(all).filter((d) => d.usagePage === 0x0b || d.usagePage >= 0xff00); if (!list.length) throw new DevError('none');
+    if (!this.match(all).length) throw new DevError('none'); const list = (await this.hub.sure(all, this.id)).filter((d) => d.usagePage === 0x0b || d.usagePage >= 0xff00); if (!list.length) throw new DevError('none');
     const h = await this.io.open(list[0].path, quiet); try { return await fn(h); } finally { await h.close(); }
   }
   async read(all) { return this.withPath(all, async (h) => { this.raw = { 4: await this.get(h, 4), 5: await this.get(h, 5), 6: await this.get(h, 6) }; return decode(this.raw[4], this.raw[5], this.raw[6]); }); }
-  async status(all) { const found = this.match(all).length > 0; let on = found; if (found) await this.listen(all);
+  async status(all) {
+    const found = this.match(all).length > 0; let on = found; if (found) this.hub.listen(all);
+    const at = () => (this.hub.state(all, this.id) || {}).heard || 0;
     // Приёмник виден всегда, поэтому спрашиваем саму мышь: выключенная или спящая не ответит.
-    if (found && Date.now() - (this.heard || 0) > 3000) { try { await this.withPath(all, (h) => this.get(h, 5), true); } catch (e) { if (e.code !== 'sleep') throw e; on = Date.now() - (this.heard || 0) < 3000; } }
-    return { found, on, bat: this.bat, chg: this.chg, awake: Date.now() - (this.heard || 0) < 12000 }; }
+    if (found && Date.now() - at() > 3000) { try { await this.withPath(all, (h) => this.get(h, 5), true); } catch (e) { if (e.code !== 'sleep' && e.code !== 'none') throw e; on = Date.now() - at() < 3000; } }
+    const r = this.hub.state(all, this.id) || {};
+    return { found, on, bat: r.bat === undefined ? null : r.bat, chg: !!r.chg, awake: Date.now() - (r.heard || 0) < 12000 };
+  }
   async write(all, group, data) {
     return this.withPath(all, async (h) => {
       if (group === 'btn') { const macros = data.macros || [], list = data.list.map((x, i) => (x[0] === 18 ? (macros[i] && macros[i].length ? [18, 0, CELLS[i] + 1] : [1, 0, 0]) : x)), b = encodeButtons(list);
@@ -101,4 +91,4 @@ class X1 {
     });
   }
 }
-module.exports = { X1, decode, encodeDpi, encodePow, encodeRate, encodeButtons, encodeMacro, seal, good, FACTORY };
+module.exports = { X1, decode, encodeDpi, encodePow, encodeRate, encodeButtons, encodeMacro, seal, good, FACTORY, HELLO, RATES };

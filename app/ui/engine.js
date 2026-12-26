@@ -1,7 +1,7 @@
 // Общая часть окна и фоновой работы: хранит настройки, записывает их в устройства, следит за зарядом.
 // Работает и в окне, и без него: когда программа свёрнута к часам, окно выгружено из памяти.
 window.NexEngine = async function NexEngine(App, hub, view) {
-  const c = new App({}), IDS = ['kb', 'ms', 'fc', 'hs', 'a9', 'rp'], NAME = { kb: 'X98', ms: 'X1', hs: 'N9 PRO', fc: 'Furycube A1', a9: 'A9 SE', rp: 'Rapoo M50 Plus' };
+  const c = new App({}), IDS = ['kb', 'ms', 'fc', 'hs', 'a9', 'rp', 's3'], NAME = { kb: 'X98', ms: 'X1', hs: 'N9 PRO', fc: 'Furycube A1', a9: 'A9 SE', rp: 'Rapoo M50 Plus', s3: 'V3' };
   let dead = false;
   c.state.link = {}; c.state.st = {};
   const saved = await hub.load();
@@ -11,7 +11,7 @@ window.NexEngine = async function NexEngine(App, hub, view) {
   delete c.state.pop; if (c.state.netUp) { if (!c.state.netUp[0]) c.state.upEvery = 4; delete c.state.netUp; } if (hub.upCheck) { c.up = (what) => { c.setState({ up: Object.assign({}, c.state.up, { busy: true, err: '' }) }); return hub[what](true).then((u) => { c.setState({ up: Object.assign({ checked: true }, u, { pct: null }) }); return u; }); }; setTimeout(() => { if (!dead) hub.upCheck(false).then((u) => { const was = c.state.ver; c.setState({ up: u, ver: u.now }); if (was && was !== u.now) c.say(tr('Программа обновлена') + ': ' + u.now); }); }, 1500); }
   if (hub.winGet) { c.winGet = () => hub.winGet().then((wm) => { if (!dead) c.setState({ wm: wm || null }); }); let to = 0; c.winSet = (k, v) => { c.setState({ wm: Object.assign({}, c.state.wm, { [k]: v }) }); clearTimeout(to); to = setTimeout(() => hub.winSet(k, v).then((wm) => { if (!dead && wm) c.setState({ wm }); }), 250); }; }
   if (c.state.lang === 'uz') c.state.lang = 'uzc';
-  const SKIP = ['up', 'pop', 'fk', 'ak', 'xs', 'copies', 'toast', 'idle', 'locked', 'sysLight', 'evTest', 'flash', 'link', 'st', 'rec', 'dev', 'mtab', 'ktab', 'xtab', 'ftab', 'htab', 'atab', 'rtab', 'rk', 'wm'];
+  const SKIP = ['up', 'pop', 'fk', 'ak', 'xs', 'copies', 'toast', 'idle', 'locked', 'sysLight', 'evTest', 'flash', 'link', 'st', 'rec', 'dev', 'mtab', 'ktab', 'xtab', 'ftab', 'htab', 'atab', 'rtab', 'vtab', 'vk', 'rk', 'wm'];
   const W = { ru: ['Открыть', 'Выход', 'Программа работает здесь, возле часов.'], uz: ['Ochish', 'Chiqish', 'Dastur shu yerda, soat yonida ishlayapti.'], uzc: ['Очиш', 'Чиқиш', 'Дастур шу ерда, соат ёнида ишлаяпти.'], en: ['Open', 'Quit', 'The app keeps running here, near the clock.'] };
   const ERR = { bt: 'По Bluetooth виден только заряд. Для настройки подключите приёмник.', none: 'Устройство не подключено.', sleep: 'Устройство спит. Пошевелите мышь или нажмите клавишу и повторите.', busy: 'Устройство занято другой программой. Закройте её и повторите.', verify: 'Устройство не подтвердило запись. Попробуйте ещё раз.', layout: 'Незнакомый ответ устройства, запись отменена.', fresh: 'Показаны настройки из самого устройства. Измените нужное ещё раз.', fail: 'Устройство не подтвердило запись. Попробуйте ещё раз.' };
   const tr = (x) => { const i = ['en', 'uz', 'uzc'].indexOf(c.state.lang || 'ru'); return i < 0 || !App.TR[x] ? x : App.TR[x][i]; };
