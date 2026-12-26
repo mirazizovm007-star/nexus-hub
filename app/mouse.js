@@ -63,4 +63,4 @@ class Mouse {
     try { const ok = await a.set(k, n, this.run); this.log(`Настройка Windows ${k}: ${n}${ok ? '' : ', отказ'}`); if (k === 'speed' && this.run) await new Promise((x) => setTimeout(x, 60)); } catch (e) { this.log('Настройка Windows: ' + e.message); } return this.get();
   }
 }
-module.exports = { Mouse, plan, macro, vk };
+module.exports = { Mouse, plan, macro, vk, DO, pack };

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('hub', {
   upCheck: (online) => r.invoke('upCheck', !!online),
   winGet: () => r.invoke('winGet'),
   winSet: (k, v) => r.invoke('winSet', k, v),
+  pickApp: () => r.invoke('pickApp'),
   upInstall: () => r.invoke('upInstall'),
   copyDir: () => r.send('copyDir'),
   write: (id, group, data) => r.invoke('write', id, group, data),

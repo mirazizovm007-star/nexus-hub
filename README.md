@@ -1,6 +1,6 @@
 # NEXUS HUB
 
-Одна программа для Windows вместо нескольких: клавиатура Attack Shark X98, мыши Attack Shark X1 и V3, наушники ATK N9 PRO, мышь Furycube A1, мышь ATK Dragonfly A9 SE и мышь Rapoo M50 Plus.
+Одна программа для Windows вместо нескольких: клавиатуры Attack Shark X98 и Remax BT-08, мыши Attack Shark X1 и V3, наушники ATK N9 PRO, мышь Furycube A1, мышь ATK Dragonfly A9 SE и мышь Rapoo M50 Plus.
 
 **[Скачать установщик](https://github.com/mirazizovm007-star/nexus-hub/releases/latest)**: файл `NEXUS-HUB-…-Setup.exe`. Нужна 64-разрядная Windows 10 или новее, права администратора не нужны.
 
@@ -26,4 +26,4 @@
 
 Сделано в M3 Studio.
 
-Программа неофициальная: не выпущена компаниями Attack Shark, ATK, Furycube и Rapoo и с ними не связана. Названия и изображения устройств принадлежат их владельцам.
+Программа неофициальная: не выпущена компаниями Attack Shark, ATK, Furycube, Rapoo и Remax и с ними не связана. Названия и изображения устройств принадлежат их владельцам.

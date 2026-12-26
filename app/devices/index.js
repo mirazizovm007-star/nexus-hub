@@ -1,7 +1,7 @@
 'use strict';
 // Общая очередь: у каждого устройства своя, чтобы команды не перемешивались.
 const { hexs, DevError, wait } = require('./common');
-const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset'); const { A9 } = require('./a9'); const { Rapoo } = require('./rapoo'); const { V3 } = require('./v3'); const { Fa60 } = require('./fa60');
+const { X98, packet, chunks } = require('./x98'); const { X1 } = require('./x1'); const { Furycube } = require('./furycube'); const { Headset } = require('./headset'); const { A9 } = require('./a9'); const { Rapoo } = require('./rapoo'); const { V3 } = require('./v3'); const { Remax } = require('./remax'); const { Fa60 } = require('./fa60');
 function realIo(log) {
   const HID = require('node-hid'), look = require('./watch')(log); let serial = null, known = null, mark = null;
   const lib = () => (serial = serial || require('@serialport/bindings-cpp').autoDetect());
@@ -68,13 +68,13 @@ class Live {
   async stop() { if (!this.want) return; this.want = null; this.text = ''; this.falls = 0; const p = this.proc; this.proc = null; if (p) p.kill(); await this.shut(); }
 }
 // Чем подключено: rf = приёмник 2,4 ГГц, usb = кабель, bt = Bluetooth. cord = кабель вставлен, но связь идёт через приёмник.
-const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]], a9: [0x373b, [0x10c9]], rp: [0x24ae, [0x2015]], s3: [0x1d57, [0xfa60]] };
+const VID = { kb: [0x1a2c, [0x8fff]], ms: [0x1d57, [0xfa60]], fc: [0x32c2, [0x0027]], hs: [0x373b, [0x11cb]], a9: [0x373b, [0x10c9]], rp: [0x24ae, [0x2015]], s3: [0x1d57, [0xfa60]], rx: [0x1ea7, [0x0066]] };
 // У наушников и мыши ATK один производитель, поэтому смотрим ещё и на номер устройства.
-const OWN = { ms: (d) => !/\bv3\b/i.test(d.product || ''), s3: (d) => d.productId === 0xfa60 || /\bv3\b/i.test(d.product || ''), hs: (d) => d.productId === 0x11cb || d.productId === 0x11ca, a9: (d) => d.productId === 0x10c9 || (d.productId !== 0x11cb && d.productId !== 0x11ca && /a9|dragonfly/i.test(d.product || '')) };
-const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i, rp: /rapoo ?m50/i, s3: /shark ?v3\b|^v3\b/i };
+const OWN = { rx: (d) => /jomaa/i.test(d.product || ''), ms: (d) => !/\bv3\b/i.test(d.product || ''), s3: (d) => d.productId === 0xfa60 || /\bv3\b/i.test(d.product || ''), hs: (d) => d.productId === 0x11cb || d.productId === 0x11ca, a9: (d) => d.productId === 0x10c9 || (d.productId !== 0x11cb && d.productId !== 0x11ca && /a9|dragonfly/i.test(d.product || '')) };
+const BT = { kb: /x98/i, ms: /shark ?x1\b|^x1\b/i, fc: /furycube|^a1\b|\bv45\b/i, hs: /n9 ?pro/i, a9: /dragonfly|atk ?a9|^a9 se/i, rp: /rapoo ?m50/i, s3: /shark ?v3\b|^v3\b/i, rx: /remax ?bt-?08/i };
 const isBt = (d) => /00001812-0000|00001124-0000|bth(enum|le)/i.test(d.path || '');
 // Кто из наших на связи по Bluetooth. Имена и номера сняты с настоящих устройств.
-const AIR = { kb: (d) => /\bx98\b/i.test(d.name) || (d.vid === 0x1a2c && d.pid === 0xa034), ms: (d) => /^x1(-bt\d?)?$|shark ?x1\b/i.test(d.name.trim()), fc: (d) => /furycube|^a1 bt/i.test(d.name) || (d.vid === 0x32c2 && d.pid === 0x26), hs: (d) => /\bn9 ?pro/i.test(d.name), a9: (d) => /\ba9 ?se\b/i.test(d.name) || (d.vid === 0x373b && d.pid === 0x1135), rp: () => false, s3: (d) => /^v3([- ]?(bt\d?|mouse))?$|shark ?v3\b/i.test(d.name.trim()) };
+const AIR = { kb: (d) => /\bx98\b/i.test(d.name) || (d.vid === 0x1a2c && d.pid === 0xa034), ms: (d) => /^x1(-bt\d?)?$|shark ?x1\b/i.test(d.name.trim()), fc: (d) => /furycube|^a1 bt/i.test(d.name) || (d.vid === 0x32c2 && d.pid === 0x26), hs: (d) => /\bn9 ?pro/i.test(d.name), a9: (d) => /\ba9 ?se\b/i.test(d.name) || (d.vid === 0x373b && d.pid === 0x1135), rp: () => false, rx: (d) => /remax ?bt-?08/i.test(d.name) || (d.vid === 0x32a2 && d.pid === 0x6621), s3: (d) => /^v3([- ]?(bt\d?|mouse))?$|shark ?v3\b/i.test(d.name.trim()) };
 function ways(all, id) {
   const [v, rf] = VID[id], o = { rf: false, usb: false, bt: false };
   for (const d of all) { if (isBt(d)) { if (BT[id].test(d.product || '') || (d.vendorId === v && !OWN[id])) o.bt = true; } else if (d.vendorId === v && (!OWN[id] || OWN[id](d))) { if (rf.includes(d.productId)) o.rf = true; else if (!/dongle|2\.4|wireless/i.test(d.product || '')) o.usb = true; } }
@@ -85,7 +85,7 @@ class Devices {
   constructor(io, emit) {
     this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0; this.air = {}; this.airAt = 0;
     const hub = new Fa60(io), told = (id) => (ev) => { this.next[id] = 0; if (ev === 0x10 || ev === 0x20) this.synced[id] = false; this.poke(id); }; hub.moved = () => { if (this.all.length) for (const id of ['ms', 's3']) { this.next[id] = 0; this.synced[id] = false; if (this.dev[id].match(this.all).length) this.poke(id); else this.gone(id, ways(this.all, id)); } };
-    this.dev = { kb: new X98(io), ms: new X1(io, told('ms'), hub, 'ms'), s3: new V3(io, told('s3'), hub), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io), rp: new Rapoo() }; this.dev.a9.every = () => this.every || 60000;
+    this.dev = { kb: new X98(io), ms: new X1(io, told('ms'), hub, 'ms'), s3: new V3(io, told('s3'), hub), rx: new Remax(), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io), rp: new Rapoo() }; this.dev.a9.every = () => this.every || 60000;
   }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
   tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
@@ -109,13 +109,13 @@ class Devices {
       this.air[id] = now; if (!this.all.length) continue; if (this.dev[id].match(this.all).length) { this.next[id] = 0; this.poke(id); } else this.gone(id, ways(this.all, id));
     }
   }
-  overAir(id, w) { const x = { found: true, on: true, only: true, link: 'bt', chg: false }; if (typeof this.air[id].bat === 'number') x.bat = this.air[id].bat; if (w.usb) x.cord = true; return x; }
+  overAir(id, w) { const x = { found: true, on: true, only: true, link: 'bt', chg: false }; if (typeof this.air[id].bat === 'number') x.bat = this.air[id].bat; if (w.usb) x.cord = true; if (this.dev[id].airFirst) delete x.only; return x; }
   // Как часто спрашивать. Приёмники наушников, Furycube и A9 SE отвечают сами, без расхода батареи устройства.
   // X1, V3 и X98 отвечают по радио: часто спрашиваем, только пока окно открыто и вы за компьютером.
   gap(id) {
     const on = this.alive[id], open = !!(this.near && this.near()), here = open && !(this.away && this.away());
     if (!on && Date.now() < this.rush) return 800;
-    if (id === 'rp') return 3600e3; if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc' || id === 'a9') return open ? 2000 : 5000;
+    if (id === 'rp' || id === 'rx') return 3600e3; if (id === 'hs') return open ? 3000 : 6000; if (id === 'fc' || id === 'a9') return open ? 2000 : 5000;
     if (!on) return open ? 3000 : 8000;
     if (id === 'kb' && this.live.want) return 9000;
     const m = id === 'ms' || id === 's3'; return here ? (m ? 4000 : 3000) : open ? (m ? 19000 : 9000) : this.every || 60000;
@@ -139,6 +139,8 @@ class Devices {
     // Сменился способ связи: спрашиваем устройство сразу, не дожидаясь очередной проверки.
     if (this.way[id] !== key) { this.way[id] = key; this.next[id] = 0; }
     if (!here) return this.gone(id, w);
+    // Клавиатура на Bluetooth, а её приёмник остался в компьютере: показываем то подключение, где есть заряд.
+    if (d.airFirst && this.air[id]) { this.alive[id] = false; this.next[id] = 1; this.asked[id] = Date.now(); return this.tell(id, this.overAir(id, w)); }
     if (!this.due(id)) return undefined; this.next[id] = 1;
     let st; try { st = await d.status(this.all); } catch (e) { this.io.log(id + ' состояние: ' + e.message); st = { found: true, on: false, err: e.code || 'fail' }; }
     const awake = st.awake; delete st.awake;

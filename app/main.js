@@ -12,7 +12,7 @@ const portable = fs.existsSync(path.join(root, 'Копии'));
 const copies = portable ? path.join(root, 'Копии') : path.join(app.getPath('userData'), 'Копии');
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
 const update = require('./update'); const appDir = (!app.isPackaged && process.env.NEXUS_APPDIR) || __dirname, version = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version, upDir = path.join(portable ? root : app.getPath('userData'), 'Обновления');
-const { Devices, realIo } = require('./devices'); const icon = require('./icon'); const { Mouse } = require('./mouse');
+const { Devices, realIo } = require('./devices'); const icon = require('./icon'); const { Mouse } = require('./mouse'); const { Keys, APP } = require('./keys');
 // Меньше памяти: без отдельного процесса видеокарты и лишних служб браузера.
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('js-flags', '--optimize-for-size --max-old-space-size=160');
@@ -20,7 +20,7 @@ app.commandLine.appendSwitch('in-process-gpu'); app.commandLine.appendSwitch('en
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,HardwareMediaKeyHandling,MediaRouter,Translate,AutofillServerCommunication');
 const COPY = /^(Копия|Автокопия) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/;
 
-let mouse = null, win = null, quitting = false, state = {}, trayInfo = null, toldHidden = false, devices = null, menu = null, menuKey = '', back = null, evActive = false, leave = 0;
+let mouse = null, keys = null, win = null, quitting = false, state = {}, trayInfo = null, toldHidden = false, devices = null, menu = null, menuKey = '', back = null, evActive = false, leave = 0;
 const trays = new Map();
 const links = {};
 const journal = []; let journalTimer = 0;
@@ -118,7 +118,7 @@ function saveState(data, info) {
   if (process.platform === 'win32' && state.tray) { const opt = { args: ['--hidden'] }; if (app.getLoginItemSettings(opt).openAtLogin !== !!state.tray[3]) app.setLoginItemSettings({ openAtLogin: !!state.tray[3], ...opt }); }
 }
 // Свои действия кнопок и скорость для Rapoo.
-const helper = () => { if (mouse) mouse.apply(state.rp, state.macs, [1, 3, 5][state.loop]); };
+const helper = () => { const n = [1, 3, 5][state.loop]; if (mouse) mouse.apply(state.rp, state.macs, n); if (keys) keys.apply(state.rx, state.macs, n); };
 // Точный заряд Rapoo не сообщает: напоминаем о батарейке через 10 месяцев, не чаще раза в неделю.
 function cell() {
   const rp = state.rp || {}, t = Date.parse(rp.bat), f = path.join(app.getPath('userData'), 'rapoo.json'), last = (readJson(f) || {}).last || 0; if (!links.rp || !links.rp.found || !(Date.now() - t > 300 * 864e5) || (Date.now() - last < 7 * 864e5 && Date.now() >= last)) return;
@@ -197,7 +197,7 @@ else {
     quitting = true; const live = devices && devices.live && devices.live.want; if (!live) return;
     // Без программы живая подсветка замрёт, поэтому оставляем обычный постоянный цвет.
     e.preventDefault(); const end = () => app.quit(), t = setTimeout(end, 2000); devices.write('kb', 'light', { mode: 7, bright: live.bright, speed: 3, dir: 0, color: live.color }).finally(() => { clearTimeout(t); end(); });
-  }); app.on('will-quit', () => { if (mouse) mouse.stop(); globalShortcut.unregisterAll(); saveJournal(); });
+  }); app.on('will-quit', () => { if (mouse) mouse.stop(); if (keys) keys.stop(); globalShortcut.unregisterAll(); saveJournal(); });
   app.on('window-all-closed', () => { if (!trays.size && !back) app.quit(); });
   app.whenReady().then(() => {
     app.setAppUserModelId(process.platform === 'win32' ? process.execPath : 'uz.nexus.hub');
@@ -217,9 +217,10 @@ else {
     ipcMain.handle('copyPick', async () => { const r = await dialog.showOpenDialog(win, { defaultPath: copies, properties: ['openFile'], filters: [{ name: 'NEXUS HUB', extensions: ['json'] }] }); if (r.canceled) return null; const d = readJson(r.filePaths[0]); return good(d) ? old3(d) : null; });
     ipcMain.on('copyDir', () => { fs.mkdirSync(copies, { recursive: true }); shell.openPath(copies); });
     const io = process.env.NEXUS_SIM && !app.isPackaged ? require(process.env.NEXUS_SIM) : realIo(log);
-    mouse = new Mouse(log, io.mouse); helper();
+    mouse = new Mouse(log, io.mouse); keys = new Keys(log, io.keys); helper();
+    ipcMain.handle('pickApp', async () => { const r = await dialog.showOpenDialog(win, { defaultPath: path.join(process.env.ProgramData || app.getPath('home'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), properties: ['openFile', 'dontAddToRecent', 'noResolveAliases'], filters: [{ name: 'Windows', extensions: ['exe', 'lnk'] }] }); return r.canceled || !APP.test('run:' + r.filePaths[0]) ? null : r.filePaths[0]; });
     ipcMain.handle('winGet', () => mouse.get()); ipcMain.handle('winSet', (_e, k, v) => mouse.set(String(k), v));
-    devices = new Devices(io, (id, x) => { if (!x.set && !x.late) links[id] = x; if (id === 'rp') mouse.present(x.found); toDevice(id, x); });
+    devices = new Devices(io, (id, x) => { if (!x.set && !x.late) links[id] = x; if (id === 'rp') mouse.present(x.found); if (id === 'rx' && !x.set) keys.present(x.found); toDevice(id, x); });
     ipcMain.handle('write', (_e, id, group, data) => writeTo(id, group, data));
     devices.near = () => !!(win && !win.isDestroyed() && win.isVisible());
     devices.away = () => powerMonitor.getSystemIdleTime() >= 60;

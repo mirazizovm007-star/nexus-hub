@@ -116,3 +116,9 @@ button.who{position:relative;border-width:0 0 1px;border-radius:12px 12px 0 0;ba
 
 /* V3 */
 .photo.s3>img{left:166px}.photo.s3 .mark{font-size:14px;line-height:1.3}.photo.s3 .mark small{font-size:12px}
+
+/* Remax BT-08: клавиатура нарисована, поэтому подписи всегда чёткие */
+.rxb{position:relative;width:100%;max-width:980px;aspect-ratio:1366/388;margin:0 auto;border-radius:14px;background:linear-gradient(#abaeb5,#999ca4);box-shadow:inset 0 0 0 1px #7f828a;container-type:inline-size}
+.rkey{position:absolute;padding:0;border:0;border-radius:.45cqw;background:#24262b;color:#e6e9ee;font-weight:600;font-size:1.15cqw;line-height:1;box-shadow:inset 0 0 0 1px #15161a;overflow:hidden;white-space:nowrap}.rkey.sm{font-size:.92cqw}.rkey:hover{background:#363941}
+.rkey.fix{color:#aab0ba;cursor:default}.rkey.fix:hover{background:#24262b}.rkey.sys{color:#7d838d}.rkey.set{background:#0f4a55;color:#7df1ff;box-shadow:inset 0 0 0 2px var(--c)}.rkey.off{background:#5a2230;color:#ffb0bb;box-shadow:inset 0 0 0 2px #ff5c6c}.rkey.sel{background:var(--c);color:var(--onc);box-shadow:none}
+.pic.rx{padding:16px}
