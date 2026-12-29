@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include <wchar.h>
+#include <stddef.h>
 #define API __declspec(dllexport)
 enum { M_ACT = WM_APP + 1, M_SPEED, M_BASE, M_FIRE, M_FREE, M_QUIT };
 enum { MAXSTEP = 512, KNOWN = 24, LOGN = 256 };
@@ -12,7 +13,7 @@ typedef struct { uint16_t kind, code; uint32_t wait; } Step;            // kind:
 typedef struct { int idx, on, repeat, n; Step s[1]; } Act;               // on=1 и n=0: кнопка отключена
 typedef struct { uint32_t us, kind, code, dev; } Ev;                     // журнал для проверки
 static HANDLE th, ready; static DWORD tid; static HWND wnd; static HHOOK hook; static HINSTANCE self; static wchar_t want[64];
-static struct { HANDLE h; int mine; } dev[KNOWN]; static int devn, moved; static HANDLE other;
+static struct { HANDLE h; int mine, st; } dev[KNOWN]; static int devn, moved; static HANDLE other;
 static HANDLE act; static int mine, own, ownV = 10, base = 10, applied; static Act *acts[3]; static volatile LONG held[3], playing;
 static DWORD seen[3], raw[3], pressT[3]; static int pressM[3]; static volatile LONG cnt[10]; static Ev lg[LOGN]; static volatile LONG lgn; static int logOn; static LARGE_INTEGER fq, t0;
 static uint32_t us(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return (uint32_t)((t.QuadPart - t0.QuadPart) * 1000000 / fq.QuadPart); }
@@ -44,15 +45,26 @@ static void hooks(void) {
   cnt[2] = hook != NULL;
 }
 static void turn(HANDLE h, int m) { act = h; other = NULL; if (m == mine) return; mine = m; cnt[1] = m; InterlockedIncrement(&cnt[5]); note(20, m, 0); speed(); hooks(); }
+// Статистика: щелчки, путь и время работы каждой мыши. Считается, только пока её включили. Клавиатуры не касается.
+typedef struct { wchar_t name[200]; uint32_t btn[5], wheel, ms, pad; double way; } Stat;
+enum { STATS = 16 }; static Stat stat[STATS]; static DWORD statT[STATS]; static int statN; static volatile LONG statOn; static CRITICAL_SECTION cs;
+static int statOf(const wchar_t *name) { int i; EnterCriticalSection(&cs); for (i = 0; i < statN; i++) if (!wcsncmp(stat[i].name, name, 199)) break; if (i == statN) { if (statN < STATS) { ZeroMemory(&stat[i], sizeof(Stat)); wcsncpy(stat[i].name, name, 199); statT[i] = 0; statN++; } else i = -1; } LeaveCriticalSection(&cs); return i; }
+static void tally(int i, const RAWMOUSE *m) {
+  if (i < 0) return; DWORD t = GetTickCount(), gap = t - statT[i]; USHORT f = m->usButtonFlags; Stat *s = &stat[i]; EnterCriticalSection(&cs);
+  if (statT[i] && gap < 10000) s->ms += gap; statT[i] = t ? t : 1;                                             // пауза дольше 10 секунд: мышь не в руке
+  if (f & RI_MOUSE_LEFT_BUTTON_DOWN) s->btn[0]++; if (f & RI_MOUSE_RIGHT_BUTTON_DOWN) s->btn[1]++; if (f & RI_MOUSE_MIDDLE_BUTTON_DOWN) s->btn[2]++; if (f & RI_MOUSE_BUTTON_4_DOWN) s->btn[3]++; if (f & RI_MOUSE_BUTTON_5_DOWN) s->btn[4]++; if (f & RI_MOUSE_WHEEL) s->wheel++;
+  if (!(m->usFlags & MOUSE_MOVE_ABSOLUTE)) { double x = m->lLastX, y = m->lLastY; if (x || y) s->way += __builtin_sqrt(x * x + y * y); }
+  LeaveCriticalSection(&cs);
+}
 static int find(HANDLE h) {
   int i; for (i = 0; i < devn; i++) if (dev[i].h == h) return i;
-  wchar_t name[512]; UINT n = 511; int m = 0; if (GetRawInputDeviceInfoW(h, RIDI_DEVICENAME, name, &n) != (UINT)-1) { name[511] = 0; _wcsupr(name); m = wcsstr(name, want) != NULL; }
+  wchar_t name[512] = { 0 }; UINT n = 511; int m = 0; if (GetRawInputDeviceInfoW(h, RIDI_DEVICENAME, name, &n) != (UINT)-1) { name[511] = 0; _wcsupr(name); m = wcsstr(name, want) != NULL; }
   if (devn == KNOWN) devn = 0;
-  dev[devn].h = h; dev[devn].mine = m; return devn++;
+  dev[devn].h = h; dev[devn].mine = m; dev[devn].st = statOn && name[0] ? statOf(name) : -1; return devn++;
 }
 static void input(HRAWINPUT hr) {
   RAWINPUT r; UINT n = sizeof r; if (GetRawInputData(hr, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEMOUSE || !r.header.hDevice) return;
-  cnt[8]++; int i = find(r.header.hDevice); if (dev[i].mine) cnt[9]++; USHORT f = r.data.mouse.usButtonFlags; LONG x = r.data.mouse.lLastX, y = r.data.mouse.lLastY;
+  cnt[8]++; int i = find(r.header.hDevice); if (dev[i].mine) cnt[9]++; if (statOn) { if (dev[i].st < 0) { devn = 0; i = find(r.header.hDevice); } tally(dev[i].st, &r.data.mouse); } USHORT f = r.data.mouse.usButtonFlags; LONG x = r.data.mouse.lLastX, y = r.data.mouse.lLastY;
   if (f & (RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN)) { int k = f & RI_MOUSE_MIDDLE_BUTTON_DOWN ? 0 : f & RI_MOUSE_BUTTON_4_DOWN ? 1 : 2; pressT[k] = GetTickCount(); pressM[k] = dev[i].mine; note(1, k, dev[i].mine); if (dev[i].mine && acts[k] && hook) { raw[k] = GetTickCount() | 1; SetTimer(wnd, 10 + k, 400, NULL); } }
   else if (f) note(2, f, dev[i].mine);
   if (r.header.hDevice == act) { other = NULL; return; }
@@ -109,5 +121,8 @@ API int nm_action(int idx, int on, int repeat, const Step *s, int n) {
 API int nm_speed(int on, int v) { if (!wnd || v < 1 || v > 20) return 0; return PostMessageW(wnd, M_SPEED, on ? 1 : 0, v); }
 API int nm_base(int v) { if (v < 1 || v > 20) return 0; if (wnd) return PostMessageW(wnd, M_BASE, v, 0); setSpeed(v, 1); return 1; }
 API void nm_state(int32_t *o) { int i; for (i = 0; i < 10; i++) o[i] = cnt[i]; o[7] = applied ? base : getSpeed(); }  // работает, в руке, перехват, поймано, установок, смен, восстановлений, обычная скорость, событий всего, событий нашей мыши
+API void nm_stat(int on) { if (!on) { EnterCriticalSection(&cs); statN = 0; LeaveCriticalSection(&cs); } InterlockedExchange(&statOn, on ? 1 : 0); }
+// Отдаёт накопленное и начинает счёт заново.
+API int nm_tally(Stat *o, int max) { int i, k = 0; EnterCriticalSection(&cs); for (i = 0; i < statN && k < max; i++) { Stat *s = &stat[i]; o[k++] = *s; ZeroMemory(s->btn, sizeof(Stat) - offsetof(Stat, btn)); } LeaveCriticalSection(&cs); return k; }
 API int nm_log(int on, Ev *o, int max) { int n = lgn, i, k = 0; logOn = on; if (!o) { lgn = 0; return 0; } for (i = n > LOGN ? n - LOGN : 0; i < n && k < max; i++) o[k++] = lg[i % LOGN]; return k; }
-BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID q) { (void)q; if (why == DLL_PROCESS_ATTACH) { self = h; DisableThreadLibraryCalls(h); } return TRUE; }
+BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID q) { (void)q; if (why == DLL_PROCESS_ATTACH) { self = h; InitializeCriticalSection(&cs); DisableThreadLibraryCalls(h); } return TRUE; }

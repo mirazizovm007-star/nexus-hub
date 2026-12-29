@@ -49,6 +49,13 @@ function install(file, app, keep) {
   }
   return { version: u.version, count: order.length };
 }
+// Ручной возврат: прежние файлы меняются местами с нынешними.
+function swap(from, app, keep) {
+  const all = [], walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = path.join(rel, e.name); if (e.isDirectory()) walk(path.join(d, e.name), r); else all.push(r); } }; walk(from, '');
+  if (!all.includes('package.json')) throw new UpError('bad', 'нет прежних файлов');
+  for (const r of all) if (fs.existsSync(path.join(app, r))) { fs.mkdirSync(path.dirname(path.join(keep, r)), { recursive: true }); fs.copyFileSync(path.join(app, r), path.join(keep, r)); }
+  try { for (const r of all.sort((a, b) => (a === 'package.json') - (b === 'package.json'))) put(path.join(app, r), fs.readFileSync(path.join(from, r))); } catch (e) { for (const r of all) { const k = path.join(keep, r); try { if (fs.existsSync(k)) put(path.join(app, r), fs.readFileSync(k)); } catch { /* останется копия */ } } throw new UpError('write', e.message); }
+}
 // Файлы, которые были заняты при прошлом обновлении.
 function clean(dir) { let list = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const d of list) { const p = path.join(dir, d.name); if (d.isDirectory()) clean(p); else if (/\.old\d{13}$/.test(d.name)) try { fs.unlinkSync(p); } catch { /* ещё занят */ } } }
 // Хранятся две версии: установленная и одна прежняя. Старые файлы обновлений и копии удаляются.
@@ -58,4 +65,4 @@ function tidy(dir, now) {
   const old = list.filter((d) => d.isDirectory() && /^Прежняя версия \d+\.\d+\.\d+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/.test(d.name)).map((d) => d.name).sort((a, b) => (a.slice(-19) < b.slice(-19) ? 1 : -1));
   for (const n of old.slice(1)) try { fs.rmSync(path.join(dir, n), { recursive: true, force: true }); } catch { /* в другой раз */ }
 }
-module.exports = { tidy, open, find, install, newer, clean };
+module.exports = { tidy, open, find, install, newer, clean, swap };

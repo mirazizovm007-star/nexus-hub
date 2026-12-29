@@ -84,9 +84,11 @@ class Devices {
   // emit(id, { found, on, bat, chg, wire, err, set }) отправляет в окно только изменения
   constructor(io, emit) {
     this.io = io; this.emit = emit; this.all = []; this.q = {}; this.last = {}; this.live = new Live(this); this.fork = null; this.synced = {}; this.next = {}; this.hold = {}; this.asked = {}; this.alive = {}; this.way = {}; this.mark = null; this.scanAt = 0; this.rush = 0; this.air = {}; this.airAt = 0;
-    const hub = new Fa60(io), told = (id) => (ev) => { this.next[id] = 0; if (ev === 0x10 || ev === 0x20) this.synced[id] = false; this.poke(id); }; hub.moved = () => { if (this.all.length) for (const id of ['ms', 's3']) { this.next[id] = 0; this.synced[id] = false; if (this.dev[id].match(this.all).length) this.poke(id); else this.gone(id, ways(this.all, id)); } };
+    const hub = new Fa60(io), told = (id) => (ev) => { if (ev === 0x10) this.stage(id); this.next[id] = 0; if (ev === 0x10 || ev === 0x20) this.synced[id] = false; this.poke(id); }; hub.moved = () => { if (this.all.length) for (const id of ['ms', 's3']) { this.next[id] = 0; this.synced[id] = false; if (this.dev[id].match(this.all).length) this.poke(id); else this.gone(id, ways(this.all, id)); } };
     this.dev = { kb: new X98(io), ms: new X1(io, told('ms'), hub, 'ms'), s3: new V3(io, told('s3'), hub), rx: new Remax(), fc: new Furycube(io), hs: new Headset(io), a9: new A9(io), rp: new Rapoo() }; this.dev.a9.every = () => this.every || 60000;
   }
+  // Кнопка DPI на самой мыши: сразу узнаём новую ступень, чтобы показать подсказку.
+  stage(id) { const d = this.dev[id]; if (d.stage && this.alive[id]) this.run(id, async () => { await wait(60); this.emit(id, { dpi: await d.stage(this.all) }); }).catch(() => {}); }
   run(id, fn) { const p = (this.q[id] || Promise.resolve()).then(fn, fn); this.q[id] = p.catch(() => {}); return p; }
   tell(id, x) { const text = JSON.stringify(x); if (x.set || this.last[id] !== text) { if (!x.set) this.io.log(id + ' ' + text); if (!x.set) this.last[id] = text; this.emit(id, x); } }
   // Смотрим сюда каждые 0,7 с. Подключили или вынули: полный поиск сразу. Иначе опрашиваем только тех, чьё время пришло.

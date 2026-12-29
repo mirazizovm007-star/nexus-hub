@@ -1,9 +1,9 @@
 {
   "name": "nexus-hub",
   "productName": "NEXUS HUB",
-  "version": "0.9.11",
+  "version": "0.9.12",
   "description": "Единая программа для мышей и клавиатур",
-  "main": "main.js",
+  "main": "boot.js",
   "private": true,
   "dependencies": {
     "@serialport/bindings-cpp": "^13.0.1",
@@ -11,8 +11,8 @@
     "node-hid": "3.5.0"
   },
   "news": {
-    "ru": "Новая клавиатура: Remax BT-08. Заряд по Bluetooth, свои действия редких клавиш, макросы, запуск программ, отключение Win, Insert и Caps Lock.",
-    "uzc": "Янги клавиатура: Remax BT-08. Bluetooth орқали қувват, тугмаларга ўз амаллари, макрослар, дастурларни очиш, Win, Insert ва Caps Lockʼни ўчириш.",
-    "en": "New keyboard: Remax BT-08. Charge over Bluetooth, custom actions for rare keys, macros, launching programs, disabling Win, Insert and Caps Lock."
+    "ru": "Колокольчик со всеми уведомлениями, история заряда и прогноз, быстрое окно у часов, подсказка DPI на экране, проверка кнопок, правка макросов, статистика мышей, автообновление с возвратом прежней версии.",
+    "uzc": "Барча билдиришномалар қўнғироқчада, қувват тарихи ва тахмини, соат ёнидаги тезкор ойна, экранда DPI эслатмаси, тугмаларни текшириш, макросларни таҳрирлаш, сичқонча статистикаси, олдинги версияга қайтиш билан автоянгилаш.",
+    "en": "A bell with all messages, charge history and forecast, a quick window by the clock, on-screen DPI hint, button test, macro editing, mouse statistics, automatic updates with a way back."
   }
 }

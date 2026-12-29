@@ -67,6 +67,8 @@ class X1 {
     const h = await this.io.open(list[0].path, quiet); try { return await fn(h); } finally { await h.close(); }
   }
   async read(all) { return this.withPath(all, async (h) => { this.raw = { 4: await this.get(h, 4), 5: await this.get(h, 5), 6: await this.get(h, 6) }; return decode(this.raw[4], this.raw[5], this.raw[6]); }); }
+  async stage(all) { return this.withPath(all, async (h) => this.steps(await this.get(h, 4)), true); }
+  steps(b) { const on = slots(b), at = on.indexOf(b[24] - 1); return { dpis: on.map((i) => dpiAt(b, i)), stage: Math.max(0, at) }; }
   async status(all) {
     const found = this.match(all).length > 0; let on = found; if (found) this.hub.listen(all);
     const at = () => (this.hub.state(all, this.id) || {}).heard || 0;

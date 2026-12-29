@@ -175,8 +175,18 @@ Section
   Call close
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\resources\app"
+  ; Сразу после закрытия программы файл бывает занят (антивирус, накладка видеокарты): ждём и повторяем до 10 раз.
+  SetOverwrite try
+  StrCpy $4 0
+again:
   ClearErrors
   File /r "stage\*.*"
+  ${If} ${Errors}
+  ${AndIf} $4 < 10
+    IntOp $4 $4 + 1
+    Sleep 1000
+    Goto again
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ${If} ${Errors}
     MessageBox MB_ICONSTOP "$(FAILED)" /SD IDOK

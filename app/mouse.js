@@ -29,10 +29,11 @@ function real() {
   const spi = u.func('int __stdcall SystemParametersInfoW(uint32_t act, uint32_t n, _Inout_ int32_t *v, uint32_t save)'), put = u.func('SystemParametersInfoW', 'int', ['uint32_t', 'uint32_t', 'intptr_t', 'uint32_t']);
   const dbl = u.func('uint32_t __stdcall GetDoubleClickTime()'), met = u.func('int __stdcall GetSystemMetrics(int i)');
   const get = (act, len = 1) => { const o = new Int32Array(len); return spi(act, 0, o, 0) ? [...o] : null; };
-  const load = () => { if (lib) return lib; const l = koffi.load(path.join(__dirname, 'nexmouse.dll')); return (lib = { start: l.func('int nm_start(str16 m)'), stop: l.func('void nm_stop()'), action: l.func('int nm_action(int i, int on, int rep, const uint8_t *s, int n)'), speed: l.func('int nm_speed(int on, int v)'), base: l.func('int nm_base(int v)'), state: l.func('void nm_state(_Out_ int32_t *o)') }); };
+  const load = () => { if (lib) return lib; const l = koffi.load(path.join(__dirname, 'nexmouse.dll')); return (lib = { start: l.func('int nm_start(str16 m)'), stop: l.func('void nm_stop()'), action: l.func('int nm_action(int i, int on, int rep, const uint8_t *s, int n)'), speed: l.func('int nm_speed(int on, int v)'), base: l.func('int nm_base(int v)'), state: l.func('void nm_state(_Out_ int32_t *o)'), stat: l.func('void nm_stat(int on)'), tally: l.func('int nm_tally(uint8_t *o, int max)') }); };
   const later = (fn, ...a) => new Promise((ok, no) => fn.async(...a, (e, r) => (e ? no(e) : ok(r))));
   return {
     start: () => load().start('VID_24AE&PID_2015'), stop: () => { if (lib) lib.stop(); }, action: (i, a) => load().action(i, a ? 1 : 0, a && a.repeat ? 1 : 0, pack(a ? a.steps : []), a ? a.steps.length : 0), speed: (on, v) => load().speed(on, v),
+    stat: (on) => load().stat(on ? 1 : 0), tally: () => { const b = Buffer.alloc(440 * 16), n = load().tally(b, 16), o = []; for (let i = 0; i < n; i++) { const p = b.subarray(i * 440, i * 440 + 440); o.push({ name: p.subarray(0, 400).toString('utf16le').replace(/\0[^]*$/, ''), btn: [0, 1, 2, 3, 4].map((k) => p.readUInt32LE(400 + k * 4)), wheel: p.readUInt32LE(420), ms: p.readUInt32LE(424), way: p.readDoubleLE(432) }); } return o; },
     state: () => { if (!lib) return null; const o = new Int32Array(10); lib.state(o); return [...o]; },
     get: () => ({ speed: (get(0x70) || [10])[0], accel: !!(get(0x03, 3) || [0, 0, 0])[2], lines: Math.max(1, (get(0x68) || [3])[0]), dbl: dbl(), swap: !!met(23) }),
     // Запись как в окне «Мышь» самой Windows: сохраняется и сообщается всем программам.
@@ -44,15 +45,19 @@ function real() {
 }
 const LIMIT = { speed: [1, 20], lines: [1, 30], dbl: [200, 900] };
 class Mouse {
-  constructor(log, api) { this.log = log; this.api = api || null; this.dead = false; this.here = false; this.want = null; this.run = false; this.done = ['', '', '']; this.sp = ''; }
+  constructor(log, api) { this.log = log; this.api = api || null; this.dead = false; this.here = false; this.want = null; this.run = false; this.done = ['', '', '']; this.sp = ''; this.count = false; this.counting = false; }
+  // Счётчик щелчков живёт в том же помощнике: два приёмника событий мыши в одной программе мешали бы друг другу.
+  stats(on) { if (this.count === !!on) return; this.count = !!on; this.sync(); }
+  tally() { return this.run && this.counting ? this.api.tally() : []; }
   lib() { if (this.dead) return null; if (!this.api) try { if (process.platform !== 'win32') throw new Error('только Windows'); this.api = real(); } catch (e) { this.dead = true; this.log('Помощник мыши: ' + e.message); } return this.api; }
   present(on) { if (this.here === !!on) return; this.here = !!on; this.sync(); }
   apply(rp, macs, times) { this.want = plan(rp, macs, times); this.sync(); }
   sync() {
-    const w = this.want, need = !!(w && this.here && (w.own || w.btn.some(Boolean))); if (!need) { if (this.run) { this.api.stop(); this.run = false; this.log('Помощник мыши остановлен'); } return; }
+    const w = this.here && this.want || plan(null), need = this.count || !!(w.own || w.btn.some(Boolean)); if (!need) { if (this.run) { this.api.stop(); this.run = false; this.counting = false; this.log('Помощник мыши остановлен'); } return; }
     const a = this.lib(); if (!a) return;
     try {
       if (!this.run) { if (!a.start()) throw new Error('не запустился'); this.run = true; this.done = ['', '', '']; this.sp = ''; this.log('Помощник мыши работает'); }
+      if (this.count !== this.counting) { a.stat(this.count); this.counting = this.count; }
       w.btn.forEach((b, i) => { const t = b ? JSON.stringify(b) : ''; if (t !== this.done[i]) { a.action(i, b); this.done[i] = t; } }); const s = w.own + ':' + w.speed; if (s !== this.sp) { a.speed(w.own ? 1 : 0, w.speed); this.sp = s; }
     } catch (e) { this.log('Помощник мыши: ' + e.message); this.dead = true; }
   }

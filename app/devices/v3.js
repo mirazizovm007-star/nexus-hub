@@ -31,6 +31,7 @@ function encodeButtons(old, list) {
 }
 class V3 extends X1 {
   constructor(io, onEvent, hub) { super(io, onEvent, hub, 's3'); }
+  steps(b) { const on = slots(b), at = on.indexOf(b[24] - 1); return { dpis: on.map((i) => dpiAt(b, i)), stage: Math.max(0, at) }; }
   async read(all) { return this.withPath(all, async (h) => { const r = {}; for (const id of [4, 5, 6, 8]) r[id] = await this.get(h, id); return decode(r[4], r[5], r[6], r[8]); }); }
   // Мышь иногда отвечает прежним значением, пока сохраняет новое, поэтому перепроверяем и при нужде повторяем.
   async put(h, id, next) {
